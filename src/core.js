@@ -94,9 +94,11 @@ const paxCount = p => PAX.reduce((a, [k]) => a + (+p[k] || 0), 0);
 const entryOf = (p, r) => PAX.reduce((a, [k]) => a + (+p[k] || 0) * (+r[k] || 0), 0);
 const gObj = (db, id) => db.guides.find(g => g.id === id);
 const gName = (db, id) => { const g = gObj(db, id); return g ? `${g.firstName} ${g.lastName}` : '-' };
-/* ไกด์ต่อกลุ่ม: 1 คนต่อ maxGroup คน สูงสุด MAX_GUIDES คน (เช่น 7–12 คน = ไกด์ 2 คน) */
+/* ไกด์ต่อกลุ่ม: 1 คนต่อ maxGroup คน · ค่าเริ่มต้นรับกลุ่มละไม่เกิน maxGroup คน (เกินให้จองกลุ่มใหม่)
+   เปิด settings.bigGroup → รับกลุ่มใหญ่ได้ถึง MAX_GUIDES เท่า (เช่น 7–12 คน = ไกด์ 2 คน + ค่าไกด์เพิ่ม) */
 export const MAX_GUIDES = 2;
-export const guidesFor = (s, people) => Math.min(MAX_GUIDES, Math.max(1, Math.ceil((+people || 1) / Math.max(1, +s.maxGroup || 6))));
+export const maxGuidesOf = s => s?.bigGroup ? MAX_GUIDES : 1;
+export const guidesFor = (s, people) => Math.min(maxGuidesOf(s), Math.max(1, Math.ceil((+people || 1) / Math.max(1, +s.maxGroup || 6))));
 const needG = b => Math.max(1, +b.guidesNeeded || 1);
 const gIds = b => [b.guideId, b.guide2Id].filter(Boolean);
 const hasGuide = (b, gid) => !!gid && (b.guideId === gid || b.guide2Id === gid);
@@ -411,7 +413,7 @@ export function publicState(db) {
   const s = db.settings, ch = {};
   for (const [k, f] of Object.entries(PUBLIC_CH)) { if (s.channels[k]?.on) { ch[k] = {}; f.forEach(x => ch[k][x] = s.channels[k][x]) } else ch[k] = { on: false } }
   return {
-    settings: { groupFee: s.groupFee, entryRates: s.entryRates, maxGroup: s.maxGroup, payDeadlineMin: s.payDeadlineMin, slotStart: s.slotStart, slotEnd: s.slotEnd, slotStep: s.slotStep, rules: s.rules || '', receipt: s.receipt || {}, slipStrict: s.slipStrict !== false, vehicleFee: +(s.vehicleFee ?? 30), motoFee: +(s.motoFee ?? 20), extraGuideFee: +(s.extraGuideFee ?? s.split?.guide ?? 700), maxGuides: MAX_GUIDES, bookAheadDays: s.bookAheadDays, minLead: s.minLead, seasons: (s.seasons || []).filter(x => x.active), channels: ch },
+    settings: { groupFee: s.groupFee, entryRates: s.entryRates, maxGroup: s.maxGroup, payDeadlineMin: s.payDeadlineMin, slotStart: s.slotStart, slotEnd: s.slotEnd, slotStep: s.slotStep, rules: s.rules || '', receipt: s.receipt || {}, slipStrict: s.slipStrict !== false, vehicleFee: +(s.vehicleFee ?? 30), motoFee: +(s.motoFee ?? 20), extraGuideFee: +(s.extraGuideFee ?? s.split?.guide ?? 700), maxGuides: maxGuidesOf(s), bookAheadDays: s.bookAheadDays, minLead: s.minLead, seasons: (s.seasons || []).filter(x => x.active), channels: ch },
     site: db.site, guideCount: activeGuides(db).length, today: today(),
   };
 }
@@ -447,7 +449,9 @@ export const publicActions = {
   availability(db, p) { return availability(db, p.date, +p.people || 1) },
   createBooking(db, p) {
     const s = db.settings, pax = { ta: +p.pax?.ta || 0, tc: 0, fa: +p.pax?.fa || 0, fc: 0 } /* ยกเลิกประเภทเด็กแล้ว */, people = paxCount(pax);
-    if (people < 1 || people > s.maxGroup * MAX_GUIDES) fail(`จำนวนคนต้องอยู่ระหว่าง 1–${s.maxGroup * MAX_GUIDES} คน`);
+    const maxP = s.maxGroup * maxGuidesOf(s);
+    if (people < 1) fail('กรุณาระบุจำนวนผู้เดินป่า');
+    if (people > maxP) fail(maxGuidesOf(s) > 1 ? `จำนวนคนต้องอยู่ระหว่าง 1–${maxP} คน` : `จองได้ไม่เกิน ${maxP} คนต่อกลุ่ม — ถ้ามีมากกว่า ${maxP} คน กรุณาแยกจองเป็นกลุ่มใหม่`);
     const gn = guidesFor(s, people), xFee = +(s.extraGuideFee ?? s.split?.guide ?? 700), xTotal = (gn - 1) * xFee; // เกิน maxGroup คน → เพิ่มไกด์ + ค่าไกด์เพิ่ม
     if (Object.values(pax).some(v => v < 0 || !Number.isInteger(v))) fail('จำนวนคนไม่ถูกต้อง');
     const name = String(p.name || '').trim().slice(0, 120), phone = String(p.phone || '').replace(/\D/g, '');
@@ -946,6 +950,7 @@ ${SITE_URL}/#admin-today`;
       payDeadlineMin: Math.max(5, n('payDeadlineMin')), maxPeoplePerDay: n('maxPeoplePerDay'), maxGroupsPerSlot: n('maxGroupsPerSlot'), maxGroupsPerGuideDay: n('maxGroupsPerGuideDay'),
       rules: String(p.rules ?? s.rules ?? '').replace(/\r/g, '').slice(0, 5000), slotStart: p.slotStart, slotEnd: p.slotEnd, minLead: { v: n('minLead_v'), u: ['h', 'd', 'm'].includes(p.minLead_u) ? p.minLead_u : 'h' },
       entryRates: Object.fromEntries(PAX.map(([k]) => [k, n('er_' + k)])), vehicleFee: n('vehicleFee'), motoFee: n('motoFee'), extraGuideFee: p.extraGuideFee != null && p.extraGuideFee !== '' ? n('extraGuideFee') : +(s.extraGuideFee ?? 700),
+      bigGroup: p.bigGroup != null && p.bigGroup !== '' ? String(p.bigGroup) === '1' : !!s.bigGroup, // รับกลุ่มเกิน maxGroup คน (ไกด์ 2 คน)
     });
     log(db, 'settings', `ปรับตั้งค่า: กลุ่ม ${baht(groupFee)}, ค่าเข้า ${PAX.map(([k]) => s.entryRates[k]).join('/')}, รอบ ${s.slotStart}–${s.slotEnd} ทุก ${s.slotStep} นาที, ไกด์ ${split.guide}/หมู่บ้าน ${split.village}/อุทยาน ${split.park}, สูงสุด ${s.maxGroup} คน, ชำระใน ${s.payDeadlineMin} นาที, จองล่วงหน้า ≥ ${s.minLead.v}${s.minLead.u} ≤ ${s.bookAheadDays} วัน`);
     return { msg: 'บันทึกการตั้งค่าแล้ว' };
