@@ -1251,6 +1251,31 @@ const P2_ACT={
    <div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ยกเลิก</button><button class="btn red" type="submit">เปิดงวดกลับ</button></div></form>`)},
   mreport:el=>monthReport(el.dataset.m),
 };
+/* ล้างข้อมูลเพื่อเริ่มใหม่ (ผู้ดูแลระบบสูงสุด) — ดาวน์โหลดไฟล์สำรองก่อน · การตั้งค่า/เนื้อหาเว็บไม่ถูกล้าง */
+let RST={bk:false,parts:{bookings:true,logs:true,guides:true,users:false}};
+const RST_L={bookings:'การจองและการเงินทั้งหมด',logs:'บันทึกการใช้งาน + แจ้งเตือน',guides:'รายชื่อไกด์ทั้งหมด',users:'ผู้ใช้หลังบ้านคนอื่น'};
+function resetCard(){if(me()?.role!=='superadmin')return '';const others=DB.users.filter(u=>u.id!==me().id&&u.role!=='guide').length,P=RST.parts;
+  const opt=(k,l,d)=>`<label style="display:flex;gap:10px;align-items:flex-start;margin:8px 0;cursor:pointer"><input type="checkbox" style="width:auto;margin-top:4px" data-act="rstp" data-k="${k}"${P[k]?' checked':''}><span><b>${l}</b><br><span class="sm mut">${d}</span></span></label>`;
+  return `<div class="card" style="margin-top:16px;border-color:#f0c9c4"><h3 class="sh" style="margin:0 0 8px"><span class="i">🧹</span><span>ล้างข้อมูลเพื่อเริ่มใหม่<small>เฉพาะผู้ดูแลระบบสูงสุด · ล้างแล้วกู้คืนไม่ได้</small></span></h3>
+  <p class="sm" style="margin:0 0 6px"><b>ขั้นที่ 1</b> ดาวน์โหลดไฟล์สำรองเก็บไว้ก่อน</p><button class="btn ghost sm" data-act="rstbk">⬇ ดาวน์โหลดไฟล์สำรอง (.json)</button> <span id="rstbkok">${RST.bk?'<span class="badge b-ok">ดาวน์โหลดแล้ว</span>':''}</span>
+  <p class="sm" style="margin:14px 0 2px"><b>ขั้นที่ 2</b> เลือกข้อมูลที่จะล้าง</p>
+  ${opt('bookings',`การจองและการเงินทั้งหมด (${DB.bookings.length} รายการ)`,'การจอง สลิป รูปกลุ่ม คิวไกด์ เบิกจ่าย โอนหมู่บ้าน นำส่งอุทยาน คืนเงิน สมุดบัญชี · รหัสจองเริ่มนับใหม่')}
+  ${opt('logs','บันทึกการใช้งาน + แจ้งเตือน','บันทึกการใช้งานทั้งหมด และกล่องแจ้งเตือนของแอดมิน/ไกด์')}
+  ${opt('guides',`รายชื่อไกด์ทั้งหมด (${DB.guides.length} คน)`,'ไกด์หลัก ไกด์สำรอง วันที่ไม่ว่าง การผูก LINE และบัญชีเข้าใช้ของไกด์ (ต้องล้างการจองด้วย)')}
+  ${opt('users',`ผู้ใช้หลังบ้านคนอื่น (${others} คน)`,'ลบผู้ใช้หลังบ้านทุกคน เก็บไว้เฉพาะบัญชีของคุณ')}
+  <p class="sm mut" style="margin:10px 0">ไม่ถูกล้าง: ราคา รอบเวลา ช่องทางรับเงิน บัญชีหมู่บ้าน หัวใบเสร็จ ข้อความ/รูปหน้าเว็บ ฤดูกาลปิดรับจอง ตั้งค่าบัญชี และบัญชีของคุณ</p>
+  <button class="btn red" data-act="rstopen"${RST.bk?'':' disabled'}>ขั้นที่ 3 ล้างข้อมูล…</button> <span class="sm mut" id="rsthint">${RST.bk?'':'ดาวน์โหลดไฟล์สำรองก่อน ปุ่มนี้จึงจะกดได้'}</span></div>`}
+const RST_ACT={
+  rstp:el=>{const P=RST.parts,k=el.dataset.k;P[k]=el.checked;if(k==='guides'&&el.checked)P.bookings=true;if(k==='bookings'&&!el.checked)P.guides=false;
+    document.querySelectorAll('[data-act=rstp]').forEach(x=>x.checked=!!P[x.dataset.k])},
+  rstbk:()=>{const a=document.createElement('a');a.href='/api/admin/backup';a.download='';document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),1000);
+    RST.bk=true;const b=document.querySelector('[data-act=rstopen]');if(b)b.disabled=false;const h=document.getElementById('rsthint');if(h)h.textContent='';const ok=document.getElementById('rstbkok');if(ok)ok.innerHTML='<span class="badge b-ok">ดาวน์โหลดแล้ว — ตรวจว่าไฟล์อยู่ในเครื่อง</span>';toast('กำลังดาวน์โหลดไฟล์สำรอง')},
+  rstopen:()=>{const L=Object.keys(RST.parts).filter(k=>RST.parts[k]);if(!L.length)return toast('กรุณาเลือกข้อมูลที่จะล้าง');
+    openModal(`<h3 style="color:var(--red)">🧹 ล้างข้อมูลเพื่อเริ่มใหม่</h3><p style="margin-top:0">ข้อมูลต่อไปนี้จะถูกลบถาวร:</p><ul style="margin:0 0 10px;padding-left:20px">${L.map(k=>`<li><b>${RST_L[k]}</b></li>`).join('')}</ul>
+    <p class="sm mut">การตั้งค่าและเนื้อหาเว็บยังอยู่ครบ · กู้คืนได้จากไฟล์สำรองที่ดาวน์โหลดไว้เท่านั้น</p>
+    <form data-form="reset"><div class="field"><label>พิมพ์คำว่า “ล้างข้อมูล” เพื่อยืนยัน</label><input name="confirm" autocomplete="off"></div>
+    <div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ยกเลิก</button><button class="btn red" type="submit">ล้างข้อมูลถาวร</button></div></form>`)},
+};
 function pNotifications(){
   const L=DB.notifications.filter(n=>ntF==='all'||n.channel===ntF).slice(0,80);
   return `<div class="hd"><h2>การแจ้งเตือน</h2><div class="tabs">${[['all','ทั้งหมด'],['line','LINE'],['email','อีเมล'],['push','แอป']].map(([k,l])=>`<button data-act="ntf" data-k="${k}" class="${ntF===k?'on':''}">${l}</button>`).join('')}</div></div>
@@ -1360,9 +1385,9 @@ function pSettings(){setTimeout(updSplit,0);const s=DB.settings,sp=s.split,sumSp
    ${(s.seasons||[]).length?`<div class="tbl-wrap"><table><tr><th>ชื่อ</th><th>ช่วง</th><th>สถานะ</th><th>การจองที่ค้างอยู่ในช่วงนี้</th><th></th></tr>
    ${s.seasons.map(x=>{const hit=DB.bookings.filter(b=>b.status!=='cancelled'&&b.date>=today()&&seasonCovers(x,b.date));return `<tr><td><b>${esc(x.name)}</b></td><td>${seasonText(x)}<div class="sm mut">${x.kind==='date'?'วันที่ถึงวันที่':'เดือนถึงเดือน (ทุกปี)'}</div></td>
     <td>${x.active?badge(['ปิดรับจอง','b-red']):badge(['ไม่ใช้งาน','b-gray'])}</td><td>${hit.length?`<span style="color:var(--warn)">${hit.length} รายการ</span><div class="sm mut">${hit.slice(0,4).map(b=>b.code).join(', ')}${hit.length>4?' …':''} — เลื่อนวันหรือติดต่อลูกค้า</div>`:'<span class="mut">-</span>'}</td>
-    <td style="white-space:nowrap"><button class="btn ghost sm" data-act="seasontoggle" data-id="${x.id}">${x.active?'ปิดใช้':'เปิดใช้'}</button> <button class="btn ghost sm" data-act="seasonform" data-id="${x.id}">แก้ไข</button> <button class="btn ghost sm" data-act="seasondel" data-id="${x.id}">ลบ</button></td></tr>`}).join('')}</table></div>`:'<div class="empty">ยังไม่มีช่วงปิด — เปิดรับจองตลอดปี</div>'}</div>`;
+    <td style="white-space:nowrap"><button class="btn ghost sm" data-act="seasontoggle" data-id="${x.id}">${x.active?'ปิดใช้':'เปิดใช้'}</button> <button class="btn ghost sm" data-act="seasonform" data-id="${x.id}">แก้ไข</button> <button class="btn ghost sm" data-act="seasondel" data-id="${x.id}">ลบ</button></td></tr>`}).join('')}</table></div>`:'<div class="empty">ยังไม่มีช่วงปิด — เปิดรับจองตลอดปี</div>'}</div>${resetCard()}`;
 }
-const AUL={acct:'บัญชี/สมุดรายวัน',refund:'คืนเงินลูกค้า',login:'เข้าสู่ระบบ',content:'เนื้อหาเว็บไซต์',noshow:'ลูกค้าไม่มา',paidcancel:'ลูกค้ายกเลิก',reschedule:'เลื่อนวัน',decline:'ไกด์แจ้งไม่ว่าง',unavail:'แจ้งไกด์ไม่ว่าง',confirm_payment:'ยืนยันรับเงิน',assign:'มอบหมายไกด์',cancel:'ยกเลิกการจอง',trip_start:'เริ่มเดินทาง',trip_end:'สิ้นสุดเดินทาง',payout_confirm:'ยืนยันจ่ายไกด์',payout_village:'ยืนยันโอนหมู่บ้าน',payout_undo:'ยกเลิกยืนยันจ่าย',guide:'ข้อมูลไกด์',user:'ผู้ใช้',settings:'ตั้งค่า'};
+const AUL={reset:'ล้างข้อมูล',acct:'บัญชี/สมุดรายวัน',refund:'คืนเงินลูกค้า',login:'เข้าสู่ระบบ',content:'เนื้อหาเว็บไซต์',noshow:'ลูกค้าไม่มา',paidcancel:'ลูกค้ายกเลิก',reschedule:'เลื่อนวัน',decline:'ไกด์แจ้งไม่ว่าง',unavail:'แจ้งไกด์ไม่ว่าง',confirm_payment:'ยืนยันรับเงิน',assign:'มอบหมายไกด์',cancel:'ยกเลิกการจอง',trip_start:'เริ่มเดินทาง',trip_end:'สิ้นสุดเดินทาง',payout_confirm:'ยืนยันจ่ายไกด์',payout_village:'ยืนยันโอนหมู่บ้าน',payout_undo:'ยกเลิกยืนยันจ่าย',guide:'ข้อมูลไกด์',user:'ผู้ใช้',settings:'ตั้งค่า'};
 const CH=[['promptpay','พร้อมเพย์','📱'],['bank','โอนเข้าบัญชีธนาคาร','🏦'],['paypal','PayPal','🅿️'],['alipay','Alipay','🅰️'],['truemoney','TrueMoney Wallet','🟠']];
 const chOn=()=>CH.filter(([k])=>PUB.settings.channels[k]?.on);
 let chImgDraft={};
@@ -1741,7 +1766,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
   csv:()=>{const r=accRange(),L=DB.bookings.filter(b=>b.status==='paid'&&inR(b.date,r));const rows=[['date','code','guide','people','guide_fee','village','park','entry','cars','motorcycles','vehicle_fee','total'],...L.map(b=>[b.date,b.code,gNames(DB,b),b.people,gTotal(b),b.split.village,b.split.park,b.entryTotal,b.vehicles||0,b.motos||0,b.vehicleTotal||0,b.total])];
     navigator.clipboard?.writeText(rows.map(r=>r.join(',')).join('\n')).then(()=>toast('คัดลอก CSV แล้ว วางใน Excel/Sheets ได้เลย'),()=>toast('คัดลอกไม่ได้'))},
 };
-Object.assign(ACT,ACCT_ACT,P2_ACT);
+Object.assign(ACT,ACCT_ACT,P2_ACT,RST_ACT);
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;if(el.tagName==='A')e.preventDefault();ACT[el.dataset.act]?.(el,e)});
 /* ปิดหน้าต่างเมื่อคลิกพื้นหลัง — เฉพาะหน้าต่างที่ไม่มีฟอร์ม และต้องกดเริ่ม+ปล่อยบนพื้นหลังจริง (กันหน้าต่างกรอกข้อมูลปิดเองระหว่างพิมพ์/ลากเลือกข้อความ) */
 let mdownBg=false;const MD=document.getElementById('modal');
@@ -1873,6 +1898,7 @@ document.addEventListener('submit',async e=>{
   if(kind==='fentry'){const amt=+String(fd.amt||'').replace(/,/g,'');if(!(amt>0))return toast('กรุณากรอกจำนวนเงินให้ถูกต้อง');
     if(await call('acctEntry',{kind:f.dataset.k,date:fd.date,amt,cat:fd.cat,party:fd.party,from:fd.from,note:fd.note,proof:fd.proof}))closeModal();return}
   if(kind==='pkpay'){if(await call('parkPay',{from:pk.from,to:pk.to,open:f.dataset.open==='1',total:+f.dataset.total,date:fd.date,ref:fd.ref,proof:fd.proof,note:fd.note}))closeModal();return}
+  if(kind==='reset'){const r=await call('resetData',{parts:Object.keys(RST.parts).filter(k=>RST.parts[k]),confirm:fd.confirm});if(r){closeModal();RST.bk=false;LG={};render()}return}
   if(kind==='rfa'){const amt=String(fd.amt||'').replace(/,/g,'').trim();if(!(+amt>0))return toast('กรุณากรอกยอดคืน');if(await call('refundApprove',{id:f.dataset.id,amt,keep:fd.keep,to:fd.to,reason:fd.reason}))closeModal();return}
   if(kind==='rfp'){if(!fd.proof)return toast('กรุณาแนบสลิปการโอนคืน (รอให้อัปโหลดเสร็จ)');if(await call('refundPay',{id:f.dataset.id,date:fd.date,ref:fd.ref,proof:fd.proof}))closeModal();return}
   if(kind==='recon'){if(await call('acctRecon',{ym:f.dataset.m,stmt:String(fd.stmt||'').replace(/,/g,''),proof:fd.proof}))closeModal();return}

@@ -89,12 +89,25 @@ export class Engine extends DurableObject {
       for (const id of [...c.docs[coll].keys()]) if (!seen.has(id)) { this.sql.exec('DELETE FROM docs WHERE coll=? AND id=?', coll, id); c.docs[coll].delete(id) }
     }
     if (db.$ledgerReset) this.sql.exec('DELETE FROM ledger');
+    if (db.$wipeLogs) { this.sql.exec('DELETE FROM audit'); this.sql.exec('DELETE FROM notif'); db.$wipeLogs = false } // ล้างข้อมูลเพื่อเริ่มใหม่
+    for (const id of db.$dropUsers || []) this.sql.exec('DELETE FROM sessions WHERE userId=?', id); db.$dropUsers = [];
     for (const e of db.$ledger || []) this.sql.exec('INSERT INTO ledger(no,date,type,json) VALUES(?,?,?,?)', e.no, e.date, e.type, JSON.stringify(e));
     for (const u of db.$ledgerUpd || []) { const r = this.ledgerGet(u.no); if (r) { Object.assign(r, u); this.sql.exec('UPDATE ledger SET json=? WHERE no=?', JSON.stringify(r), u.no) } }
     db.$ledger = []; db.$ledgerUpd = []; db.$ledgerReset = false;
     for (const a of db.$audit || []) { this.sql.exec('INSERT INTO audit(json) VALUES(?)', JSON.stringify(a)); db.audit.unshift(a) }
     for (const n of db.$notify || []) { this.saveNotif(n, true); db.notifications.unshift(n) }
     db.audit.length = Math.min(db.audit.length, KEEP); db.notifications.length = Math.min(db.notifications.length, KEEP);
+  }
+  async wipeR2(prefixes) {
+    const B = this.env.IMAGES; if (!B) return; let n = 0;
+    for (const prefix of prefixes) { let cursor; do { const r = await B.list({ prefix, cursor, limit: 1000 }); const keys = r.objects.map(o => o.key); if (keys.length) { await B.delete(keys); n += keys.length } cursor = r.truncated ? r.cursor : undefined } while (cursor) }
+    console.log('wipeR2', prefixes.join(','), n);
+  }
+  backup() { // ไฟล์สำรองทั้งหมด (ไม่รวมรหัสผ่าน)
+    const db = this.db, all = (q) => this.sql.exec(q).toArray().map(r => JSON.parse(r.json));
+    return { app: 'phangamtrail', at: new Date().toISOString(), settings: db.settings, site: db.site, counters: { seq: db.seq, rotSeq: db.rotSeq, lastGuideId: db.lastGuideId }, acct: db.acct ?? null,
+      bookings: db.bookings, guides: db.guides, unavail: db.unavail, users: db.users.map(({ pw, ...u }) => u),
+      audit: all('SELECT json FROM audit ORDER BY n'), notifications: all('SELECT json FROM notif ORDER BY n'), ledger: all('SELECT json FROM ledger ORDER BY n') };
   }
   ledgerGet(no) { const r = this.sql.exec('SELECT json FROM ledger WHERE no=?', no).toArray()[0]; return r ? JSON.parse(r.json) : null }
   saveNotif(n, insert) {
@@ -109,6 +122,7 @@ export class Engine extends DurableObject {
       if (db.$actor) { const a = db.$actor; db.$actor = { id: '-', name: 'ระบบ', role: 'system' }; try { reserveTick(db) } catch (e) { console.error('reserveTick', e) } finally { db.$actor = a } } // ไกด์สำรอง: หมดเวลา/ส่งคำขอคนถัดไป
       if (db.acct?.on) try { ledgerSync(db) } catch (e) { console.error('ledgerSync', e) } // สมุดรายวัน: ลงรายการจากการจองอัตโนมัติ
       this.persist(); const pending = db.$notify; db.$audit = []; db.$notify = [];
+      if (db.$r2Wipe) { const pre = db.$r2Wipe; db.$r2Wipe = null; this.ctx.waitUntil(this.wipeR2(pre)) } // ลบรูปสลิป/รูปกลุ่ม/หลักฐานบัญชีใน R2
       if (pending.length) this.ctx.waitUntil(this.deliver(pending));
       return out;
     } catch (e) { this.db = null; this.cache = null; throw e }
@@ -234,6 +248,11 @@ export class Engine extends DurableObject {
             } catch (e) { this.esq = { t: Date.now() - 540e3, v: { provider: 'EasySlip', error: 'ติดต่อ EasySlip ไม่ได้' } } }
           }
           return json(this.esq.v);
+        }
+        if (path === '/api/admin/backup') { // ดาวน์โหลดไฟล์สำรอง (ผู้ดูแลระบบสูงสุด)
+          if (actor.role !== 'superadmin') return json({ error: 'เฉพาะผู้ดูแลระบบสูงสุด' }, 403);
+          await this.load(); const name = `phangam-backup-${new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 16).replace(/[-:T]/g, '')}.json`;
+          return new Response(JSON.stringify(this.backup(), null, 1), { headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store' } });
         }
         if (path === '/api/admin/ledger') { // สมุดรายวัน: ค้นตามช่วงวันที่ / ประเภท / รหัสจอง
           if (!PERM.acctView.includes(actor.role)) return json({ error: 'ไม่มีสิทธิ์' }, 403);

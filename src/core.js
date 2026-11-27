@@ -1167,4 +1167,30 @@ ${SITE_URL}/#admin-today`;
     P.closed = false; (P.reopen ||= []).push({ at: nowISO(), by: db.$actor.name, reason });
     log(db, 'acct', `เปิดงวด ${ym} กลับ · ${reason}`); return { msg: `เปิดงวด ${ym} แล้ว` };
   },
+  /* ----- ล้างข้อมูลเพื่อเริ่มใหม่ (ผู้ดูแลระบบสูงสุด · ควรดาวน์โหลดไฟล์สำรองก่อน) — การตั้งค่า/เนื้อหาเว็บไม่ถูกล้าง ----- */
+  resetData(db, p) {
+    if (db.$actor.role !== 'superadmin') fail('เฉพาะผู้ดูแลระบบสูงสุด');
+    if (String(p.confirm || '').trim() !== 'ล้างข้อมูล') fail('พิมพ์คำว่า “ล้างข้อมูล” เพื่อยืนยัน');
+    const parts = new Set((Array.isArray(p.parts) ? p.parts : []).filter(x => ['bookings', 'logs', 'guides', 'users'].includes(x)));
+    if (!parts.size) fail('กรุณาเลือกข้อมูลที่จะล้าง');
+    if (parts.has('guides') && !parts.has('bookings')) fail('ล้างรายชื่อไกด์ต้องล้างการจองด้วย (การจองอ้างอิงไกด์อยู่)');
+    const sum = [], drop = [];
+    if (parts.has('bookings')) {
+      sum.push(`การจอง ${db.bookings.length} รายการ`); if (db.acct) sum.push(`สมุดบัญชี ${db.acct.n || 0} รายการ`);
+      db.bookings = []; db.seq = 1000; db.rotSeq = 0; db.lastGuideId = null; db.lastReminder = '';
+      db.acct = null; db.$ledgerReset = true; db.$r2Wipe = ['slips/', 'trips/', 'acct/']; // สลิป · รูปกลุ่ม · หลักฐานบัญชี
+    }
+    if (parts.has('guides')) {
+      sum.push(`ไกด์ ${db.guides.length} คน`); db.users.filter(u => u.role === 'guide').forEach(u => drop.push(u.id));
+      db.guides = []; db.unavail = []; db.users = db.users.filter(u => u.role !== 'guide'); db.rotSeq = 0; db.lastGuideId = null;
+    }
+    if (parts.has('users')) {
+      const L = db.users.filter(u => u.id !== db.$actor.id); sum.push(`ผู้ใช้หลังบ้าน ${L.length} คน`); L.forEach(u => drop.push(u.id));
+      db.users = db.users.filter(u => u.id === db.$actor.id);
+    }
+    if (parts.has('logs')) { sum.push('บันทึกการใช้งาน + แจ้งเตือน'); db.audit = []; db.notifications = []; db.$wipeLogs = true }
+    db.$dropUsers = drop;
+    log(db, 'reset', `ล้างข้อมูลเพื่อเริ่มใหม่: ${sum.join(' · ')} (เก็บการตั้งค่าและเนื้อหาเว็บไว้)`);
+    return { msg: 'ล้างข้อมูลเรียบร้อยแล้ว' };
+  },
 };
