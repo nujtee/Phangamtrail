@@ -237,7 +237,7 @@ body.mob .savebar{bottom:calc(76px + env(safe-area-inset-bottom))}
 .rule{border-radius:14px;padding:14px;display:flex;align-items:center;font-size:15px}.rule.ok{background:#eef7f0;color:#1d6b3a;border:1px solid #cfe6d6}.rule.bad{background:var(--redbg);color:var(--red);border:1px solid #f0c9c4}
 .lchs{display:flex;flex-wrap:wrap;gap:4px}.lch{font-size:12px;padding:2px 8px;border-radius:999px;white-space:nowrap;border:1px solid var(--line)}.lch.up{background:#eef7f0;color:#1d6b3a;border-color:#cfe6d6}.lch.dn{background:#fff5f3;color:#a3362a;border-color:#f3d3cd}
 tr.lrv td{opacity:.55}tr.lrv .ldesc{text-decoration:line-through}.ldesc{min-width:190px}.lact{white-space:nowrap}.lact .btn{margin:2px 0 2px 4px}
-.todo{display:flex;flex-direction:column;gap:8px}.todo a{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:inherit;background:#fff}.todo a:hover{border-color:var(--g2)}
+.rcpt{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:#fff}.todo{display:flex;flex-direction:column;gap:8px}.todo a{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:inherit;background:#fff}.todo a:hover{border-color:var(--g2)}
 </style>
 </head>
 <body>
@@ -308,7 +308,7 @@ const PERM={
   payoutUndo:['superadmin'],
   editGuides:['superadmin','admin','guidemgr','staff'],
   payments:['superadmin','admin','finance'],
-  acctView:['superadmin','admin','finance'],acctPost:['superadmin','admin','finance'],acctSetup:['superadmin','finance'],acctRev:['superadmin'],acctClose:['superadmin','finance'],refundApprove:['superadmin','admin'],refundPay:['superadmin','admin','finance'],
+  acctView:['superadmin','admin','finance'],acctPost:['superadmin','admin','finance'],acctSetup:['superadmin','finance'],lineRcpt:['superadmin','admin'],acctRev:['superadmin'],acctClose:['superadmin','finance'],refundApprove:['superadmin','admin'],refundPay:['superadmin','admin','finance'],
 };
 const me=()=>DB?.me||null;
 const can=a=>{const u=me();return !!u&&PERM[a].includes(u.role)};
@@ -1286,7 +1286,21 @@ function staffLineCard(){const mu=DB.users.find(x=>x.id===me().id)||{},oa=(DB.se
    :`<p style="margin-top:0">✅ ผูก LINE แล้ว — เลือกเรื่องที่ต้องการรับ:</p>${STAFF_EV.map(([k,l,d])=>`<label style="display:flex;gap:10px;align-items:flex-start;margin:8px 0;cursor:pointer"><input type="checkbox" style="width:auto;margin-top:4px" data-act="lnkev" data-k="${k}"${E[k]!==false?' checked':''}><span><b>${l}</b><br><span class="sm mut">${d}</span></span></label>`).join('')}
      <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn ghost sm" data-act="lnktest">ส่งข้อความทดสอบ</button><button class="btn ghost sm" data-act="lnkoff" style="color:var(--red)">ยกเลิกการผูก LINE</button></div>
      <p class="sm mut" style="margin:8px 0 0">ข้อความ LINE นับรวมในโควตาข้อความรายเดือนของ LINE OA</p>`;
-  return `<div class="card"><h3>3. แจ้งเตือนทาง LINE</h3>${body}</div>`}
+  return `<div class="card"><h3>3. แจ้งเตือนทาง LINE</h3>${body}${oa.startsWith('@')&&can('lineRcpt')?rcptSection():''}</div>`}
+/* ผู้รับแจ้งเตือนเพิ่มเติม (ไม่ต้องมีบัญชีหลังบ้าน) — ผู้ดูแลระบบเพิ่ม แล้วส่งลิงก์/QR ให้ผู้รับกดผูกเอง */
+function rcptSection(){const L=DB.settings.lineRcpt||[];
+  const row=r=>`<div class="rcpt"><div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center"><div><b>${esc(r.name)}</b> ${r.linked?'<span class="badge b-ok">ผูก LINE แล้ว</span>':`<span class="badge b-warn">รอผูก LINE</span>${r.codeExp&&r.codeExp<Date.now()?' <span class="sm" style="color:var(--red)">ลิงก์หมดอายุ</span>':''}`}</div>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${r.linked?`<button class="btn ghost sm" data-act="rctest" data-id="${r.id}">ทดสอบ</button>`:`<button class="btn sm" data-act="rclink" data-id="${r.id}">ส่งลิงก์ผูก LINE</button>`}<button class="btn ghost sm" data-act="rcdel" data-id="${r.id}" style="color:var(--red)">ลบ</button></div></div>
+    <div class="row" style="gap:12px;flex-wrap:wrap;margin-top:6px">${STAFF_EV.map(([k,l])=>`<label class="sm" style="display:flex;gap:6px;align-items:center;margin:0;cursor:pointer"><input type="checkbox" style="width:auto" data-act="rcev" data-id="${r.id}" data-k="${k}"${r.ev?.[k]!==false?' checked':''}>${l}</label>`).join('')}</div></div>`;
+  return `<div style="border-top:1px solid var(--line);margin-top:16px;padding-top:14px"><div class="hd" style="margin-bottom:4px"><h4 style="margin:0">👥 ผู้รับแจ้งเตือนเพิ่มเติม ${L.length?`<span class="badge b-gray">${L.length}</span>`:''}</h4><button class="btn sm" data-act="rcadd">+ เพิ่มผู้รับ</button></div>
+   <p class="sm mut" style="margin:0 0 8px">เพิ่มคนที่ไม่มีบัญชีหลังบ้านให้ได้รับ LINE ด้วย เช่น ประธานกลุ่ม เหรัญญิก — เจ้าหน้าที่ที่มีบัญชีหลังบ้านให้ผูกเองที่เมนู ฉัน ของตัวเอง</p>
+   ${L.map(row).join('')||'<div class="empty" style="padding:10px">ยังไม่มีผู้รับเพิ่มเติม</div>'}</div>`}
+function rcptLinkModal(r){const url=`https://line.me/R/oaMessage/${encodeURIComponent(r.oa)}/?${encodeURIComponent('ผูกหลังบ้าน '+r.code)}`;
+  openModal(`<h3>📱 ผูก LINE · ${esc(r.name)}</h3><div style="text-align:center">${qrSvg(url,210)}</div>
+   <div class="row" style="gap:6px;justify-content:center;flex-wrap:wrap;margin:8px 0"><button class="btn sm" data-act="copy" data-v="${esc(url)}">คัดลอกลิงก์</button>${navigator.share?`<button class="btn ghost sm" data-act="rcshare" data-v="${esc(url)}" data-n="${esc(r.name)}">แชร์…</button>`:''}</div>
+   <ol class="sm" style="padding-left:18px;margin:8px 0"><li>ส่งลิงก์นี้ให้ <b>${esc(r.name)}</b> ทาง LINE/ข้อความ หรือให้สแกน QR นี้ด้วยมือถือ</li><li>ผู้รับกดลิงก์ → LINE เปิดแชท <b>${esc(r.oa)}</b> พร้อมข้อความ “ผูกหลังบ้าน ${esc(r.code)}” → กด <b>ส่ง</b> (ถ้ายังไม่เป็นเพื่อน ให้เพิ่มเพื่อนก่อน)</li><li>OA ตอบ “ผูก LINE สำเร็จ” · สถานะในหน้านี้เปลี่ยนเป็น ✅</li></ol>
+   <p class="sm mut">ลิงก์ใช้ได้ 7 วัน · ใช้ผูกได้ครั้งเดียว</p><div class="mact"><button class="btn ghost" data-act="mcancel">ปิด</button></div>`);
+  clearInterval(LNK);LNK=setInterval(async()=>{if(!document.getElementById('modal').classList.contains('show')){clearInterval(LNK);return}await loadAdmin();if((DB.settings.lineRcpt||[]).find(x=>x.id===r.id)?.linked){clearInterval(LNK);closeModal();render();toast(`${r.name} ผูก LINE สำเร็จ ✅`)}},5000)}
 const LNK_ACT={
   lnkstart:async()=>{const r=await call('lineCode',{});if(!r)return;const url=`https://line.me/R/oaMessage/${encodeURIComponent(r.oa)}/?${encodeURIComponent('ผูกหลังบ้าน '+r.code)}`;
     openModal(`<h3>📱 ผูก LINE รับแจ้งเตือน</h3><div style="text-align:center">${qrSvg(url,220)}</div>
@@ -1296,6 +1310,14 @@ const LNK_ACT={
     clearInterval(LNK);LNK=setInterval(async()=>{if(!document.getElementById('modal').classList.contains('show')){clearInterval(LNK);return}await loadAdmin();if(DB.users.find(x=>x.id===me().id)?.line){clearInterval(LNK);closeModal();render();toast('ผูก LINE สำเร็จ ✅')}},4000)},
   lnkev:el=>{const o={};document.querySelectorAll('[data-act=lnkev]').forEach(x=>o[x.dataset.k]=x.checked);call('lineMeSave',o)},
   lnktest:()=>call('lineMeTest',{}),
+  rcadd:()=>openModal(`<h3>👥 เพิ่มผู้รับแจ้งเตือน LINE</h3><form data-form="rcadd"><div class="field"><label>ชื่อผู้รับ *</label><input name="name" required placeholder="เช่น ประธานกลุ่ม / คุณสมศรี (เหรัญญิก)"></div>
+    <div class="field"><label>เรื่องที่ต้องการให้แจ้ง</label>${STAFF_EV.map(([k,l,d])=>`<label style="display:flex;gap:10px;align-items:flex-start;margin:6px 0;cursor:pointer"><input type="checkbox" style="width:auto;margin-top:4px" name="ev_${k}" checked><span><b>${l}</b><br><span class="sm mut">${d}</span></span></label>`).join('')}</div>
+    <p class="sm mut">บันทึกแล้วระบบสร้างลิงก์/QR ให้ส่งต่อให้ผู้รับกดผูก LINE เอง</p><div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ยกเลิก</button><button class="btn" type="submit">เพิ่มและสร้างลิงก์</button></div></form>`),
+  rclink:async el=>{const r=await call('rcptCode',{id:el.dataset.id});if(r)rcptLinkModal(r)},
+  rcshare:async el=>{try{await navigator.share({title:'ผูก LINE รับแจ้งเตือนผาแง่ม',text:`ผูก LINE รับแจ้งเตือนระบบจองผาแง่ม (${el.dataset.n}) — กดลิงก์แล้วกดส่งข้อความ`,url:el.dataset.v})}catch(_){}},
+  rcev:el=>{const id=el.dataset.id,ev={};document.querySelectorAll(`[data-act=rcev][data-id="${id}"]`).forEach(x=>ev[x.dataset.k]=x.checked);call('rcptSave',{id,ev})},
+  rctest:el=>call('rcptTest',{id:el.dataset.id}),
+  rcdel:async el=>{const r=(DB.settings.lineRcpt||[]).find(x=>x.id===el.dataset.id);if(!await confirmBox('ลบผู้รับแจ้งเตือน?',`${esc(r?.name||'')} จะไม่ได้รับแจ้งเตือนทาง LINE อีก`,'ลบ','red'))return;call('rcptDel',{id:el.dataset.id})},
   lnkoff:async()=>{if(!await confirmBox('ยกเลิกการผูก LINE?','จะไม่ได้รับแจ้งเตือนทาง LINE อีก (ผูกใหม่ได้ทุกเมื่อ)','ยกเลิกการผูก','red'))return;call('lineMeUnlink',{})},
   lnkoffu:async el=>{const u=DB.users.find(x=>x.id===el.dataset.id);if(!await confirmBox('ยกเลิกการผูก LINE?',`${esc(u?.name||'')} จะไม่ได้รับแจ้งเตือนทาง LINE อีก`,'ยกเลิกการผูก','red'))return;call('lineMeUnlink',{id:el.dataset.id})},
 };
@@ -1921,6 +1943,7 @@ document.addEventListener('submit',async e=>{
   if(kind==='fentry'){const amt=+String(fd.amt||'').replace(/,/g,'');if(!(amt>0))return toast('กรุณากรอกจำนวนเงินให้ถูกต้อง');
     if(await call('acctEntry',{kind:f.dataset.k,date:fd.date,amt,cat:fd.cat,party:fd.party,from:fd.from,note:fd.note,proof:fd.proof}))closeModal();return}
   if(kind==='pkpay'){if(await call('parkPay',{from:pk.from,to:pk.to,open:f.dataset.open==='1',total:+f.dataset.total,date:fd.date,ref:fd.ref,proof:fd.proof,note:fd.note}))closeModal();return}
+  if(kind==='rcadd'){const ev=Object.fromEntries(STAFF_EV.map(([k])=>[k,!!f.querySelector(`[name=ev_${k}]`)?.checked]));const r=await call('rcptAdd',{name:fd.name,...ev});if(r)rcptLinkModal(r);return}
   if(kind==='reset'){const r=await call('resetData',{parts:Object.keys(RST.parts).filter(k=>RST.parts[k]),confirm:fd.confirm});if(r){closeModal();RST.bk=false;LG={};render()}return}
   if(kind==='rfa'){const amt=String(fd.amt||'').replace(/,/g,'').trim();if(!(+amt>0))return toast('กรุณากรอกยอดคืน');if(await call('refundApprove',{id:f.dataset.id,amt,keep:fd.keep,to:fd.to,reason:fd.reason}))closeModal();return}
   if(kind==='rfp'){if(!fd.proof)return toast('กรุณาแนบสลิปการโอนคืน (รอให้อัปโหลดเสร็จ)');if(await call('refundPay',{id:f.dataset.id,date:fd.date,ref:fd.ref,proof:fd.proof}))closeModal();return}

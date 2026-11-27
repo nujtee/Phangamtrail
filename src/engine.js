@@ -296,6 +296,14 @@ export class Engine extends DurableObject {
         const sm = text.match(/^ผูกหลังบ้าน\s*[:：]?\s*([A-Za-z0-9]{6})\b/); // ผู้ใช้หลังบ้านผูก LINE (รหัสจากเมนู ฉัน)
         if (sm) {
           const code = sm[1].toUpperCase(), u = db.users.find(x => x.active && x.role !== 'guide' && x.lineCode === code && x.lineCodeExp > Date.now());
+          const rc = !u && (db.settings.lineRcpt || []).find(x => x.code === code && x.codeExp > Date.now());
+          if (rc) { // ผู้รับแจ้งเตือนเพิ่มเติม
+            rc.lineUserId = userId; delete rc.code; delete rc.codeExp; rc.linkedAt = nowISO();
+            const on = Object.entries({ newbook: 'มีการจองใหม่', slipwait: 'สลิปรอตรวจ', paid: 'ชำระเงินสำเร็จ' }).filter(([k]) => rc.ev?.[k] !== false).map(([, l]) => l);
+            db.$audit.push({ id: uid(), at: nowISO(), userId: '-', userName: 'LINE OA', action: 'user', detail: `ผู้รับแจ้งเตือนเพิ่มเติมผูก LINE: ${rc.name}` });
+            replies.push([ev.replyToken, `ผูก LINE สำเร็จ ✅\nคุณ${rc.name} จะได้รับแจ้งเตือนจากระบบจองผาแง่ม: ${on.join(' · ') || '(ยังไม่ได้เลือกเรื่อง — ให้ผู้ดูแลระบบเลือกให้)'}`]);
+            continue;
+          }
           if (u) {
             db.users.forEach(x => { if (x !== u && x.lineUserId === userId) x.lineUserId = '' });
             u.lineUserId = userId; delete u.lineCode; delete u.lineCodeExp;

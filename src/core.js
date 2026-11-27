@@ -37,6 +37,7 @@ export const PERM = {
   payoutUndo: ['superadmin'],
   editGuides: ['superadmin', 'admin', 'guidemgr', 'staff'],
   users: ['superadmin'],
+  lineRcpt: ['superadmin', 'admin'], // เพิ่ม/ลบ ผู้รับแจ้งเตือน LINE เพิ่มเติม (ไม่ต้องมีบัญชีหลังบ้าน)
   settings: ['superadmin', 'admin'],
   payments: ['superadmin', 'admin', 'finance'],
   content: ['superadmin', 'admin', 'staff'],
@@ -204,10 +205,13 @@ const MGR_ROLES = ['guidemgr', 'admin', 'superadmin'];
 /* แจ้งเตือนผู้ใช้หลังบ้านทาง LINE (ผูกที่เมนู ฉัน) — แต่ละคนเลือกเปิด/ปิดได้ทีละเรื่อง (u.lineEv) */
 export const STAFF_EV = { newbook: '🆕 มีการจองใหม่', slipwait: '🧾 สลิปรอตรวจ', paid: '✅ ชำระเงินสำเร็จ' };
 function notifyStaffLine(db, ev, body, bookingId) {
-  const title = STAFF_EV[ev], skip = db.$actor?.id;
-  for (const u of db.users) if (u.active && u.role !== 'guide' && u.lineUserId && u.id !== skip && (u.lineEv?.[ev] ?? true))
-    db.$notify.push({ id: uid(), at: nowISO(), guideId: null, bookingId: bookingId || '', channel: 'line', to: u.lineUserId, toLabel: u.name, title, message: `[ผาแง่ม] ${title}\n${body}\n\n${SITE_URL}/#admin-bookings`, status: 'pending' });
+  const title = STAFF_EV[ev], skip = db.$actor?.id, sent = new Set();
+  const push = (to, toLabel) => { if (sent.has(to)) return; sent.add(to); db.$notify.push({ id: uid(), at: nowISO(), guideId: null, bookingId: bookingId || '', channel: 'line', to, toLabel, title, message: `[ผาแง่ม] ${title}\n${body}\n\n${SITE_URL}/#admin-bookings`, status: 'pending' }) };
+  for (const u of db.users) if (u.active && u.role !== 'guide' && u.lineUserId && (u.lineEv?.[ev] ?? true)) { if (u.id === skip) sent.add(u.lineUserId); else push(u.lineUserId, u.name) }
+  for (const r of db.settings.lineRcpt || []) if (r.lineUserId && (r.ev?.[ev] ?? true)) push(r.lineUserId, r.name + ' (ผู้รับเพิ่มเติม)'); // ผู้รับแจ้งเตือนเพิ่มเติม
 }
+export const linkCode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return [...crypto.getRandomValues(new Uint8Array(6))].map(x => A[x % A.length]).join('') };
+const rcptOut = s => (s.lineRcpt || []).map(r => ({ id: r.id, name: r.name, ev: r.ev, linked: !!r.lineUserId, at: r.at, by: r.by, codeExp: r.lineUserId ? null : r.codeExp || null }));
 function notifyManagers(db, title, body, bookingId) {
   db.$notify.push({ id: uid(), at: nowISO(), guideId: null, bookingId: bookingId || '', channel: 'push', to: 'roles:' + MGR_ROLES.join(','), toLabel: 'ผู้จัดการไกด์ (แอป)', title, body, url: '/#admin-today', message: `${title}\n${body}`, status: 'pending' });
 }
@@ -432,10 +436,10 @@ export function bookingView(b) {
 }
 const safeUser = u => ({ id: u.id, no: u.no || null, username: u.username, name: u.name, email: u.email || '', phone: u.phone || '', role: u.role, guideId: u.guideId || null, active: u.active, line: !!u.lineUserId, lineEv: u.lineEv || null });
 export function adminState(db, actor) {
-  const base = { settings: db.settings, site: db.site, rotSeq: db.rotSeq, lastGuideId: db.lastGuideId, me: safeUser(actor), today: today(), notifSeenAt: db.users.find(u => u.id === actor.id)?.notifSeenAt || '' };
+  const base = { settings: { ...db.settings, lineRcpt: rcptOut(db.settings) }, site: db.site, rotSeq: db.rotSeq, lastGuideId: db.lastGuideId, me: safeUser(actor), today: today(), notifSeenAt: db.users.find(u => u.id === actor.id)?.notifSeenAt || '' };
   if (actor.role === 'guide') {
     return {
-      ...base, settings: { ...db.settings, channels: {}, villageAcct: {}, acct: undefined }, site: undefined,
+      ...base, settings: { ...db.settings, channels: {}, villageAcct: {}, acct: undefined, lineRcpt: undefined }, site: undefined,
       guides: db.guides.filter(g => g.id === actor.guideId), users: [],
       coGuides: [...new Set(db.bookings.filter(b => hasGuide(b, actor.guideId) && b.status !== 'cancelled').flatMap(gIds))].filter(id => id !== actor.guideId)
         .map(id => gObj(db, id)).filter(Boolean).map(g => ({ id: g.id, firstName: g.firstName, lastName: g.lastName, phone: g.phone || '' })), // ไกด์ร่วมงาน (กลุ่มใหญ่ 2 ไกด์)
@@ -1208,8 +1212,7 @@ ${SITE_URL}/#admin-today`;
   lineCode(db) { // รหัสผูก 6 ตัว อายุ 30 นาที → ส่งข้อความ "ผูกหลังบ้าน XXXXXX" ใน LINE OA
     const u = db.users.find(x => x.id === db.$actor.id); if (!u || u.role === 'guide') fail('เมนูนี้สำหรับผู้ใช้หลังบ้าน');
     if (!String(db.settings.lineOa || '').trim().startsWith('@')) fail('ยังไม่ได้ตั้งค่า LINE OA ของชุมชน — ผู้ดูแลระบบตั้งได้ที่ 🧭 มอบหมายงานไกด์ → ผูก LINE');
-    const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(6));
-    u.lineCode = [...r].map(x => A[x % A.length]).join(''); u.lineCodeExp = Date.now() + 30 * 60e3;
+    u.lineCode = linkCode(); u.lineCodeExp = Date.now() + 30 * 60e3;
     return { code: u.lineCode, oa: String(db.settings.lineOa).trim() };
   },
   lineMeSave(db, p) {
@@ -1225,5 +1228,35 @@ ${SITE_URL}/#admin-today`;
   lineMeUnlink(db, p) { // ผู้ใช้ยกเลิกเอง หรือผู้ดูแลระบบสูงสุดยกเลิกให้ (p.id)
     const id = p.id && db.$actor.role === 'superadmin' ? p.id : db.$actor.id, u = db.users.find(x => x.id === id) || fail('ไม่พบผู้ใช้');
     u.lineUserId = ''; log(db, 'user', `ยกเลิกการผูก LINE ของ ${u.name}`); return { msg: 'ยกเลิกการผูก LINE แล้ว' };
+  },
+  /* ----- ผู้รับแจ้งเตือน LINE เพิ่มเติม (เช่น ประธานกลุ่ม เหรัญญิก — ไม่ต้องมีบัญชีหลังบ้าน) · ส่งลิงก์/QR ให้ผู้รับกดผูกเอง (รหัสอายุ 7 วัน) ----- */
+  rcptAdd(db, p) {
+    need(db.$actor, 'lineRcpt'); const oa = String(db.settings.lineOa || '').trim();
+    if (!oa.startsWith('@')) fail('ยังไม่ได้ตั้งค่า LINE OA ของชุมชน — ตั้งได้ที่ 🧭 มอบหมายงานไกด์ → ผูก LINE');
+    const L = db.settings.lineRcpt ||= []; if (L.length >= 30) fail('เพิ่มผู้รับได้สูงสุด 30 คน');
+    const name = str(p.name, 60) || fail('กรุณาใส่ชื่อผู้รับ');
+    const r = { id: 'r' + uid(), name, ev: Object.fromEntries(Object.keys(STAFF_EV).map(k => [k, p[k] !== false && p[k] !== 'false'])), lineUserId: '', code: linkCode(), codeExp: Date.now() + 7 * 864e5, at: nowISO(), by: db.$actor.name };
+    L.push(r); log(db, 'user', `เพิ่มผู้รับแจ้งเตือน LINE: ${name}`);
+    return { msg: `เพิ่ม ${name} แล้ว — ส่งลิงก์ผูก LINE ให้ผู้รับ`, id: r.id, code: r.code, oa, name };
+  },
+  rcptCode(db, p) { // สร้างรหัสผูกใหม่ (เช่น รหัสเดิมหมดอายุ หรือเปลี่ยนเครื่อง/บัญชี LINE)
+    need(db.$actor, 'lineRcpt'); const r = (db.settings.lineRcpt || []).find(x => x.id === p.id) || fail('ไม่พบผู้รับ');
+    r.code = linkCode(); r.codeExp = Date.now() + 7 * 864e5;
+    return { id: r.id, code: r.code, oa: String(db.settings.lineOa || '').trim(), name: r.name };
+  },
+  rcptSave(db, p) {
+    need(db.$actor, 'lineRcpt'); const r = (db.settings.lineRcpt || []).find(x => x.id === p.id) || fail('ไม่พบผู้รับ');
+    if (p.name != null) r.name = str(p.name, 60) || r.name;
+    if (p.ev) r.ev = Object.fromEntries(Object.keys(STAFF_EV).map(k => [k, !!p.ev[k]]));
+    return { msg: 'บันทึกแล้ว' };
+  },
+  rcptTest(db, p) {
+    need(db.$actor, 'lineRcpt'); const r = (db.settings.lineRcpt || []).find(x => x.id === p.id) || fail('ไม่พบผู้รับ'); if (!r.lineUserId) fail('ผู้รับยังไม่ได้ผูก LINE');
+    db.$notify.push({ id: uid(), at: nowISO(), guideId: null, bookingId: '', channel: 'line', to: r.lineUserId, toLabel: r.name + ' (ผู้รับเพิ่มเติม)', message: `[ผาแง่ม] 🔔 ทดสอบแจ้งเตือน\nคุณ${r.name} จะได้รับแจ้งเตือนจากระบบจองผาแง่มทาง LINE นี้`, status: 'pending' });
+    return { msg: `ส่งข้อความทดสอบถึง ${r.name} แล้ว` };
+  },
+  rcptDel(db, p) {
+    need(db.$actor, 'lineRcpt'); const L = db.settings.lineRcpt || [], r = L.find(x => x.id === p.id) || fail('ไม่พบผู้รับ');
+    db.settings.lineRcpt = L.filter(x => x !== r); log(db, 'user', `ลบผู้รับแจ้งเตือน LINE: ${r.name}`); return { msg: `ลบ ${r.name} แล้ว` };
   },
 };
