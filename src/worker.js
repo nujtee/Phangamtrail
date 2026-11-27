@@ -51,7 +51,7 @@ export default {
       const key = `acct/${crypto.randomUUID()}.${ext}`; await env.IMAGES.put(key, body, { httpMetadata: { contentType: type } });
       return json({ url: '/img/' + key });
     }
-    if (path === '/api/public/slip' || path === '/api/public/slipCheck') return json({ error: 'not found' }, 404); // ใช้ผ่าน slip-upload เท่านั้น
+    if (path === '/api/public/slip' || path === '/api/public/slipCheck' || path === '/api/public/slipRejected') return json({ error: 'not found' }, 404); // ใช้ผ่าน slip-upload เท่านั้น
     // ลูกค้าแนบสลิป (ตรวจรหัสจอง + เบอร์โทรที่ engine)
     if (path === '/api/public/slip-upload' && req.method === 'POST') {
       const fd = await req.formData().catch(() => null); const file = fd?.get('file');
@@ -67,7 +67,7 @@ export default {
       { // ตรวจก่อนเก็บไฟล์/ตรวจกับธนาคาร: สถานะการจอง, หมดเวลา, QR ต้องเป็นสลิปธนาคาร, สลิปซ้ำ
         const pre = await engine(env).fetch(new Request('https://do/api/public/slipCheck', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, phone: fd.get('phone'), channel: fd.get('channel'), qr, hash }) }));
         const pj = await pre.json().catch(() => ({}));
-        if (!pj.ok) return json({ error: pj.error || 'ตรวจสอบสลิปไม่สำเร็จ', expired: /หมดเวลาชำระ/.test(pj.error || '') }, 400);
+        if (!pj.ok) { if (pj.rej) ctx.waitUntil(slipRejected(env, code, fd.get('phone'), pj)); return json({ error: pj.error || 'ตรวจสอบสลิปไม่สำเร็จ', expired: /หมดเวลาชำระ/.test(pj.error || ''), rej: pj.rej || null }, 400) }
         skipV = !!pj.skipVerify; // สลิปซ้ำ/ไม่ใช่ QR สลิป → ไม่ส่งตรวจกับธนาคาร (ประหยัดโควตา) แต่ยังรับไว้ให้เจ้าหน้าที่ตรวจ
       }
       await env.IMAGES.put(key, buf, { httpMetadata: { contentType: file.type } });
@@ -76,7 +76,7 @@ export default {
       else if (qr && env.EASYSLIP_API_KEY) verify = await easyslipVerify(env, qr); // ตรวจกับธนาคารผ่าน EasySlip (ถ้าตั้งค่า)
       else if (qr && env.SLIPOK_API_KEY && env.SLIPOK_BRANCH_ID) verify = await slipokVerify(env, qr);
       const r = await engine(env).fetch(new Request('https://do/api/public/slip', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, phone: fd.get('phone'), channel: fd.get('channel'), url: '/img/' + key, hash, qr, verify }) }));
-      if (!r.ok) ctx.waitUntil(env.IMAGES.delete(key));
+      if (!r.ok) { ctx.waitUntil(env.IMAGES.delete(key)); const j = await r.json().catch(() => ({})); if (j.rej) ctx.waitUntil(slipRejected(env, code, fd.get('phone'), j)); return json({ error: j.error || 'ส่งสลิปไม่สำเร็จ', rej: j.rej || null }, r.status) }
       return r;
     }
 
@@ -135,6 +135,8 @@ export default {
   },
 };
 
+/* บันทึกการแนบสลิปที่ถูกปฏิเสธลงการจอง (ให้หลังบ้านเห็นว่ามีคนพยายามใช้สลิปซ้ำ/ไม่ใช่สลิป) */
+const slipRejected = (env, code, phone, j) => engine(env).fetch(new Request('https://do/api/public/slipRejected', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, phone, k: j.rej, t: j.error, dupCode: j.dupCode || '' }) })).catch(() => null);
 /* ตรวจสลิปกับ EasySlip (secret EASYSLIP_API_KEY) — https://document.easyslip.com/en/v1/verify/bank/payload */
 const ES_MSG = { invalid_payload: 'QR ไม่ใช่สลิปที่ธนาคารรู้จัก', slip_not_found: 'ไม่พบรายการนี้ที่ธนาคาร (อาจเป็นสลิปปลอม)', slip_pending: 'ธนาคารยังไม่ส่งข้อมูล (โอนไม่ถึง 5 นาที) — ตรวจอีกครั้งภายหลัง', unauthorized: 'คีย์ EasySlip ไม่ถูกต้อง', quota_exceeded: 'โควตา EasySlip หมด', duplicate_slip: 'EasySlip แจ้งว่าสลิปนี้เคยถูกตรวจแล้ว (อาจใช้ซ้ำกับที่อื่น)' };
 async function easyslipVerify(env, qr) {

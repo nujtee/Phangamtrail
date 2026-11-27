@@ -239,6 +239,7 @@ body.mob .savebar{bottom:calc(76px + env(safe-area-inset-bottom))}
 tr.lrv td{opacity:.55}tr.lrv .ldesc{text-decoration:line-through}.ldesc{min-width:190px}.lact{white-space:nowrap}.lact .btn{margin:2px 0 2px 4px}
 .rcpt{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:#fff}.todo{display:flex;flex-direction:column;gap:8px}.todo a{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:inherit;background:#fff}.todo a:hover{border-color:var(--g2)}
 .promobox{background:#fff4d6;border:1px solid #f0c36d;color:#6d4a0c;border-radius:12px;padding:10px 12px;margin-bottom:10px}.promochips{margin:-2px 0 12px;font-size:14px;color:#6d4a0c}.promochips .chip{border:1px solid #f0c36d;background:#fff8e6;color:#6d4a0c;border-radius:999px;padding:5px 11px;margin:3px 2px;font:inherit;font-size:13px;cursor:pointer}
+.schip{display:inline-block;font-size:12px;line-height:1.5;border-radius:999px;padding:1px 8px;margin:3px 3px 0 0;white-space:nowrap}.schip.s0{background:#e8f5ec;color:#1d6b3a}.schip.s1{background:#fff4d6;color:#8a5a00}.schip.s2{background:#fde8d8;color:#a33c00}.schip.s3{background:#fde2e2;color:#b42318;font-weight:600}
 </style>
 </head>
 <body>
@@ -587,7 +588,7 @@ function renderCheck(){
 }
 
 /* ========== ADMIN ========== */
-let calM=today().slice(0,7),calR={preset:'month',from:'',to:''},calSel='',qDate=addDays(today(),1),page='dashboard',dashTab='day',bkF={status:'all',q:'',from:addDays(today(),-15),to:today(),sort:'code_desc'},acc={preset:'month',from:'',to:''},payTab='unpaid',ntF='all',auF='all';
+let calM=today().slice(0,7),calR={preset:'month',from:'',to:''},calSel='',qDate=addDays(today(),1),page='dashboard',dashTab='day',bkF={status:'all',q:'',from:addDays(today(),-15),to:today(),sort:'code_desc',slip:''},acc={preset:'month',from:'',to:''},payTab='unpaid',ntF='all',auF='all';
 function renderLogin(){
   return `<form class="card login" data-form="login"><h2>เข้าสู่ระบบหลังบ้าน</h2>
   <div class="field"><label>ชื่อผู้ใช้</label><input name="username" autocomplete="username" autocapitalize="off"></div>
@@ -759,8 +760,9 @@ function pBookings(){
   if(bkF.q){const q=bkF.q.toLowerCase().replace(/\s+/g,'');L=L.filter(b=>(b.code+b.name+b.phone).toLowerCase().replace(/\s+/g,'').includes(q))}
   const STF={all:()=>true,pending:b=>b.status==='pending'&&!b.slip,review:b=>b.status==='pending'&&!!b.slip,paid:b=>b.status==='paid',cancelled:b=>b.status==='cancelled'&&!isExp(b),expired:isExp};
   const cnt=Object.fromEntries(Object.entries(STF).map(([k,f])=>[k,L.filter(f).length]));
-  L=L.filter(STF[bkF.status]||STF.all);
-  const anyF=bkF.status!=='all'||bkF.from!==addDays(today(),-15)||bkF.to!==today()||bkF.q;
+  const SLO=[['','ผลตรวจสลิป: ทั้งหมด'],['bad','⚠ สลิปมีปัญหา'],['dup','🔁 สลิปซ้ำ'],['fake','❌ ไม่พบที่ธนาคาร'],['notslip','🚫 ไม่ใช่สลิป'],['short','💰 ยอดไม่ครบ'],['recv','🏦 บัญชีผู้รับไม่ตรง'],['rej','⛔ เคยถูกปฏิเสธ'],['ok','✅ ไม่พบปัญหา']],scn=Object.fromEntries(SLO.slice(1).map(([k])=>[k,L.filter(b=>slipMatch(b,k)).length]));
+  L=L.filter(STF[bkF.status]||STF.all);if(bkF.slip)L=L.filter(b=>slipMatch(b,bkF.slip));
+  const anyF=bkF.status!=='all'||bkF.from!==addDays(today(),-15)||bkF.to!==today()||bkF.q||bkF.slip;
   const cn=b=>+String(b.code).replace(/\D/g,'')||0,dt=b=>b.date+b.time;
   const SORTS={code_desc:(a,b)=>cn(b)-cn(a),code_asc:(a,b)=>cn(a)-cn(b),date_desc:(a,b)=>dt(b).localeCompare(dt(a))||cn(b)-cn(a),date_asc:(a,b)=>dt(a).localeCompare(dt(b))||cn(a)-cn(b)};
   L.sort(SORTS[bkF.sort]||SORTS.code_desc);
@@ -773,11 +775,12 @@ function pBookings(){
     <label class="fctl fdate" title="วันที่จอง"><span class="fl">ถึงวันที่</span><input type="date" value="${bkF.to}" min="${bkF.from||''}" data-chg="bkto" aria-label="ถึงวันที่"><svg class="cal" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.8v3.4M16 2.8v3.4"/><path d="M7.5 13.5h2M11 13.5h2M14.5 13.5h2M7.5 17h2M11 17h2"/></svg></label>
     <label class="fctl"><span class="ic">🔍</span><input type="search" value="${esc(bkF.q)}" data-chg="bkq" placeholder="ค้นหา รหัส ชื่อ เบอร์โทร" enterkeyhint="search" aria-label="ค้นหา"></label>
     <label class="fctl"><span class="ic">⇅</span><select data-chg="bksort" aria-label="เรียงตาม">${[['code_desc','รหัสจอง ใหม่ → เก่า'],['code_asc','รหัสจอง เก่า → ใหม่'],['date_desc','วันเดินป่า ล่าสุด → เก่า'],['date_asc','วันเดินป่า ใกล้สุด → ไกล']].map(([k,l])=>`<option value="${k}" ${bkF.sort===k?'selected':''}>${l}</option>`).join('')}</select></label>
+    <label class="fctl"><span class="ic">🧾</span><select data-chg="bkslip" aria-label="ผลตรวจสลิป">${SLO.map(([k,l])=>`<option value="${k}" ${bkF.slip===k?'selected':''}>${l}${k?` (${scn[k]})`:''}</option>`).join('')}</select></label>
    </div></div>
   <div class="card"><div class="tbl-wrap"><table><tr><th>รหัส</th><th>วัน/เวลา</th><th>ผู้จอง</th><th class="num">คน</th><th class="num">ยอด</th><th>การชำระเงิน</th><th>ไกด์</th><th>การเดินทาง</th><th></th></tr>
   ${L.map(b=>`<tr><td><b>${b.code}</b><div class="sm mut" style="white-space:nowrap">จอง ${fmtDateS(bkkYmd(b.createdAt))}</div></td><td style="white-space:nowrap">${fmtDateS(b.date)}<br><span class="mut sm">${b.time} น.</span></td>
    <td>${esc(b.name)}<div class="sm mut">${esc(b.phone)}</div></td><td class="num">${b.people}<div class="sm mut" style="white-space:normal;min-width:90px">${paxText(b.pax||{})}</div></td><td class="num">${baht(b.total)}</td>
-   <td>${stB(b)}${b.slip?` <button class="btn ghost sm" data-act="slip" data-id="${b.id}">สลิป</button>${slipTag(b)}${b.payChannel?`<div class="sm mut">ผ่าน ${(CH.find(x=>x[0]===b.payChannel)||[,'-'])[1]}${b.payFee?` · รับ ${baht(b.paidAmount)} (ค่าธรรมเนียม ${baht(b.payFee)})`:''}</div>`:''}`:''}
+   <td>${stB(b)}${slipRejLine(b)}${b.slip?` <button class="btn ghost sm" data-act="slip" data-id="${b.id}">สลิป</button><div>${slipChips(b)}</div>${b.payChannel?`<div class="sm mut">ผ่าน ${(CH.find(x=>x[0]===b.payChannel)||[,'-'])[1]}${b.payFee?` · รับ ${baht(b.paidAmount)} (ค่าธรรมเนียม ${baht(b.payFee)})`:''}</div>`:''}`:''}
      ${b.status==='pending'&&can('confirmPay')?`<div style="margin-top:4px"><button class="btn sm" data-act="confirmpay" data-id="${b.id}">ยืนยันรับเงิน</button></div>`:''}
      ${b.status==='paid'&&b.promo?`<div class="sm mut">${esc(b.promo.name)}${b.promo.conv?' · เปลี่ยนจากการจองเดิม':''}</div>`:b.status==='paid'?`<div class="sm mut">${b.paidConfirmedBy==='ระบบอัตโนมัติ'?'⚡ ':''}โดย ${esc(b.paidConfirmedBy||'-')}</div><button class="btn ghost sm" style="margin-top:4px" data-act="receipt" data-id="${b.id}">🧾 ใบเสร็จ</button>`:''}</td>
    <td>${b.promo?'<span class="sm mut">🎉 โปรโมชั่น — ไม่มีไกด์</span>':b.status==='pending'?'<span class="sm mut">มอบหมายหลังชำระเงิน</span>':b.status!=='cancelled'&&can('assign')&&!isLocked({...b,manual:false})?[1,...(needG(b)>1?[2]:[])].map(sl=>{const cur=sl===2?b.guide2Id:b.guideId;return `${needG(b)>1?`<div class="sm mut" style="margin:${sl===2?'6px':'0'} 0 2px">${sl===2?'ไกด์คนที่ 2':'👥 ไกด์หลัก'}</div>`:''}<select data-chg="reassign" data-id="${b.id}" data-slot="${sl}" style="min-width:140px"><option value="">— อัตโนมัติตามคิว —</option>${ag.map(g=>`<option value="${g.id}" ${g.id===cur?'selected':''}>${g.priority}. ${esc(g.firstName)} ${esc(g.lastName)}</option>`).join('')}${rg.length?`<optgroup label="ไกด์สำรอง">${rg.map(g=>`<option value="${g.id}" ${g.id===cur?'selected':''}>${sTag(g)}. ${esc(g.firstName)} ${esc(g.lastName)}</option>`).join('')}</optgroup>`:''}</select>${!cur&&b.status==='paid'?`<div class="sm" style="color:var(--red)">ยังไม่มีไกด์${pendReq(b).length?` · รอไกด์สำรองตอบ (${esc(pendReq(b).map(r=>gName(DB,r.gid)).join(', '))})`:''}</div>`:''}`}).join(''):esc(gNames(DB,b))+(needG(b)>1?' <span class="badge b-blue">👥 2 ไกด์</span>':'')}</td>
@@ -1495,8 +1498,8 @@ function pPayments(){const c=DB.settings.channels;
   <div class="card"><h3>🛡️ ตรวจสลิปอัตโนมัติ</h3>
    <p class="sm mut" style="margin:0 0 8px">ระบบตรวจทุกสลิป: ① QR ต้องเป็น QR สลิปธนาคารจริงตามมาตรฐาน (ตรวจโครงสร้าง + checksum) ② สลิปซ้ำ (เลขอ้างอิงธุรกรรม / QR / ไฟล์เดียวกัน) ③ ${DB.slipProvider?`<b style="color:#1d6b3a">เชื่อม ${DB.slipProvider} แล้ว</b>`:'<b style="color:var(--warn)">ยังไม่ได้เชื่อม EasySlip</b> (ใส่ secret EASYSLIP_API_KEY ใน Cloudflare) — เมื่อเชื่อมแล้ว'}: ตรวจกับธนาคารว่ามีรายการจริง ยอดเงินตรง บัญชีผู้รับเป็นของเรา และโอนหลังเวลาจอง</p>
    <div class="sm" style="font-weight:600;margin-bottom:4px">เมื่อสลิปตรวจไม่ผ่าน (พร้อมเพย์ / โอนเข้าบัญชี)</div>
-   <label style="display:flex;gap:8px;align-items:flex-start;margin:0 0 6px;color:var(--ink)"><input type="radio" name="slipFail" value="review" style="width:auto;margin-top:4px" ${DB.settings.slipFail!=='reject'?'checked':''}> <span>รับสลิปไว้ สถานะ <b>“รอตรวจสลิป”</b> พร้อมแจ้งเหตุผล ⚠ ให้เจ้าหน้าที่ตรวจยอดเข้าบัญชีแล้วกดยืนยันเอง (แนะนำ)</span></label>
-   <label style="display:flex;gap:8px;align-items:flex-start;margin:0;color:var(--ink)"><input type="radio" name="slipFail" value="reject" style="width:auto;margin-top:4px" ${DB.settings.slipFail==='reject'?'checked':''}> <span>ปฏิเสธทันที ให้ลูกค้าแนบสลิปใหม่ (สถานะยังเป็น “รอชำระเงิน” และหมดเวลาตามกำหนด)</span></label></div>
+   ${[['mixed','<b>ไม่ใช่สลิป / สลิปซ้ำ → ปฏิเสธทันที</b> ให้ลูกค้าแนบใหม่ · สลิปจริงแต่ตรวจกับธนาคารไม่ผ่าน (ไม่พบรายการ ยอดไม่ครบ บัญชีผู้รับไม่ตรง) → รับไว้ <b>“รอตรวจสลิป”</b> (แนะนำ)'],['reject','ปฏิเสธทุกกรณี ให้ลูกค้าแนบใหม่ (ยกเว้นธนาคารยังไม่ส่งข้อมูล หรือระบบตรวจขัดข้อง → รอตรวจสลิป)'],['review','รับไว้ทุกกรณี สถานะ “รอตรวจสลิป” พร้อมป้ายเหตุผล ให้เจ้าหน้าที่ตรวจเอง']].map(([v,l],i,A)=>`<label style="display:flex;gap:8px;align-items:flex-start;margin:0 0 ${i<A.length-1?6:0}px;color:var(--ink)"><input type="radio" name="slipPolicy" value="${v}" style="width:auto;margin-top:4px" ${(PUB.settings.slipPolicy||'mixed')===v?'checked':''}> <span>${l}</span></label>`).join('')}
+   <p class="sm mut" style="margin:8px 0 0">ทุกครั้งที่ปฏิเสธ ระบบบันทึกไว้ที่การจองนั้น (ป้าย ⛔ ในรายการจอง) · หน้ารายการจองกรอง “ผลตรวจสลิป” ได้</p></div>
   ${card('bank',`<div class="grid3">${f('bank','bankName','ธนาคาร','เช่น ธ.ก.ส.')}${f('bank','accountName','ชื่อบัญชี')}${f('bank','accountNo','เลขที่บัญชี')}</div>`)}
   ${card('promptpay',`<div class="grid2">${f('promptpay','id','หมายเลขพร้อมเพย์','เบอร์โทร 10 หลัก หรือเลขผู้เสียภาษี 13 หลัก')}${f('promptpay','name','ชื่อบัญชีที่แสดง')}</div>`,'ระบบสร้าง QR พร้อมเพย์ที่ใส่ยอดเงินของแต่ละการจองให้อัตโนมัติ')}
   ${card('paypal',`<div class="grid2">${f('paypal','email','อีเมล PayPal')}${f('paypal','me','ชื่อ PayPal.Me','เช่น phangamtrail')}</div>
@@ -1731,7 +1734,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
     try{const data=await shrinkTo(f,1400,.8);if(!data){toast('อ่านไฟล์รูปไม่ได้');return}
       const qr=slipDraft.scan?await slipDraft.scan:await slipQR(f).catch(()=>'');if(!parseSlipQr(qr)&&slipNeedQR()){setSlipBox();toast('รูปนี้ไม่ใช่สลิปโอนเงิน — กรุณาเลือกรูปสลิปใหม่');return}
       const blob=await (await fetch(data)).blob(),fd=new FormData();fd.append('file',new File([blob],'slip.jpg',{type:'image/jpeg'}));fd.append('qr',qr||'');fd.append('code',VB.booking.code);fd.append('phone',VB.phone);fd.append('channel',payCh);
-      const r=await api('/api/public/slip-upload',{method:'POST',body:fd});if(!r.ok){toast(r.error||'อัปโหลดไม่สำเร็จ');if(r.expired){slipDraft=null;refreshVB()}return}
+      const r=await api('/api/public/slip-upload',{method:'POST',body:fd});if(!r.ok){toast(r.error||'อัปโหลดไม่สำเร็จ');if(r.expired){slipDraft=null;refreshVB()}else if(r.rej&&slipDraft){slipDraft.err=r.error;setSlipBox()}return}
       VB.booking=r.booking;VB.reslip=false;if(checkResult)checkResult.booking=r.booking;toast(r.verified?'ตรวจสลิปผ่าน — จองสำเร็จ':r.issues?.length?'ส่งสลิปแล้ว — ระบบตรวจอัตโนมัติไม่ผ่าน รอเจ้าหน้าที่ตรวจสอบ':'ส่งสลิปแล้ว — รอเจ้าหน้าที่ตรวจสอบ');URL.revokeObjectURL(slipDraft.url);slipDraft=null;render();scrollTo(0,0)}finally{busy=false}},
   reslip:()=>{if(VB){VB.reslip=true;render()}},
   refreshbk:async()=>{if(!VB)return toast('กด “ค้นหา” อีกครั้งเพื่ออัปเดตสถานะ');await refreshVB();toast('อัปเดตสถานะแล้ว')},
@@ -1753,7 +1756,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
   bkst:el=>{bkF.status=el.dataset.k;render()},
   gtab:el=>{gTab=el.dataset.k;render()},
   gobk:el=>{Object.assign(bkF,{status:el.dataset.k,q:'',from:'',to:''});location.hash='admin-bookings'},
-  bkclear:()=>{Object.assign(bkF,{status:'all',q:'',from:addDays(today(),-15),to:today()});render()},
+  bkclear:()=>{Object.assign(bkF,{status:'all',q:'',from:addDays(today(),-15),to:today(),slip:''});render()},
   ntf:el=>{ntF=el.dataset.k;render()},
   confirmpay:async el=>{const b=byId(el.dataset.id);if(!await confirmBox('ยืนยันรับเงิน',`${b.code} · ${esc(b.name)}${needG(b)>1?` · ${b.people} คน <span class="badge b-blue">👥 ไกด์ ${needG(b)} คน</span>`:''}<br>ยอด <b>${baht(b.paidAmount||b.total)}</b>${b.payFee?` <span class="sm mut">(รวมค่าธรรมเนียม PayPal ${baht(b.payFee)})</span>`:''}${b.payChannel?`<br>ผ่าน ${(CH.find(x=>x[0]===b.payChannel)||[,'-'])[1]}`:''}${b.slipIssue?.length?`<br><span style="color:var(--red)">⚠ ระบบตรวจไม่ผ่าน: ${b.slipIssue.map(x=>esc(x.t)).join(' · ')}<br>ตรวจยอดเงินเข้าบัญชีจริงก่อนยืนยัน</span>`:b.slip&&!b.slipQr?'<br><span style="color:var(--warn)">⚠ อ่าน QR บนสลิปไม่ได้ — ตรวจยอดเงินเข้าบัญชีจริงก่อนยืนยัน</span>':''}${b.slip?'':'<br><span style="color:var(--warn)">⚠ ลูกค้ายังไม่ได้แนบหลักฐาน — ตรวจยอดเงินเข้าบัญชีก่อนยืนยัน</span>'}`))return;call('confirmPay',{id:b.id})},
   noshow:async el=>{const b=byId(el.dataset.id);if(!await confirmBox('ยืนยันลูกค้าไม่มา',`${b.code} · ${esc(b.name)} · ${fmtDate(b.date)} ${b.time}<br>ไม่คืนเงิน · ไกด์ ${esc(gNames(DB,b))} ยังได้ค่าไกด์${gIds(b).length>1?'ตามส่วนของแต่ละคน รวม':''} <b>${baht(gTotal(b))}</b> และจะถูกย้ายไปต่อท้ายคิว`,'ยืนยันลูกค้าไม่มา','warn'))return;call('noshow',{id:b.id})},
@@ -1763,7 +1766,8 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
     <form data-form="reschedule" data-id="${b.id}"><div class="grid2"><div class="field"><label>วันที่ใหม่</label><input type="date" name="date" value="${b.date}" min="${today()}"></div>
     <div class="field"><label>เวลา</label><select name="time">${slotList().map(t=>`<option ${t===b.time?'selected':''}>${t}</option>`).join('')}</select></div></div>
     <div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ยกเลิก</button><button class="btn" type="submit">บันทึกการเลื่อนวัน</button></div></form>`)},
-  slip:el=>{const b=byId(el.dataset.id);openModal(`<h3>หลักฐานการชำระ ${b.code}</h3>${slipNote(b)}<img class="slipimg" src="${b.slip}"><div class="mact"><a class="btn ghost" href="${b.slip}" target="_blank" rel="noopener" style="text-decoration:none">เปิดรูปเต็ม</a><button class="btn ghost" data-act="mcancel">ปิด</button></div>`)},
+  sliprej:el=>{const b=byId(el.dataset.id);openModal(`<h3>สลิปที่ถูกปฏิเสธ ${esc(b.code)}</h3><p class="sm mut" style="margin-top:-4px">${esc(b.name)} · ${esc(b.phone)} — ระบบไม่รับสลิปเหล่านี้ (ไม่ได้เก็บรูป)</p><div class="tbl-wrap"><table class="sm"><tr><th>เวลา</th><th>เหตุผล</th></tr>${[...(b.slipRej||[])].reverse().map(r=>`<tr><td style="white-space:nowrap">${fmtDT(r.at)}</td><td><b>${esc(SRK[r.k]||r.k)}</b>${r.dup?` · ซ้ำกับ ${esc(r.dup)}`:''}<div class="mut">${esc(r.t||'')}</div></td></tr>`).join('')}</table></div><div class="mact"><button class="btn ghost" data-act="mcancel">ปิด</button></div>`)},
+  slip:el=>{const b=byId(el.dataset.id);openModal(`<h3>หลักฐานการชำระ ${b.code}</h3><div style="margin:-4px 0 8px">${slipChips(b)}</div>${slipRejLine(b)}${slipNote(b)}<img class="slipimg" src="${b.slip}"><div class="mact"><a class="btn ghost" href="${b.slip}" target="_blank" rel="noopener" style="text-decoration:none">เปิดรูปเต็ม</a><button class="btn ghost" data-act="mcancel">ปิด</button></div>`)},
   cancelbk:async el=>{const b=byId(el.dataset.id);if(!await confirmBox('ยกเลิกการจอง?',`${b.code} · ${esc(b.name)} · ${fmtDate(b.date)} ${b.time}`,'ยกเลิกการจอง','red'))return;call('cancelBooking',{id:b.id})},
   tripstart:el=>tripPhotoModal(byId(el.dataset.id),'start'),
   tripgo:async el=>{if(busy)return;const st=el.dataset.kind==='start',req=me().role==='guide';
@@ -1876,6 +1880,7 @@ let busy=false;
 let slipDraft=null; // {code,file,url}
 function slipBoxHTML(b){const d=slipDraft&&slipDraft.code===b.code?slipDraft:null;
   if(!d)return `<input type="file" accept="image/jpeg,image/png,image/webp" data-slip="${b.code}">`;
+  if(d.err)return `<div style="border:1px solid var(--red);border-radius:12px;padding:10px;text-align:center"><img src="${d.url}" style="max-width:100%;max-height:240px;border-radius:8px;opacity:.6"><p class="sm" style="margin:8px 0 0;color:var(--red)">✗ ${esc(d.err)}</p><div class="row" style="gap:8px;justify-content:center;margin-top:10px"><button class="btn" data-act="slipchange">เลือกรูปสลิปใหม่</button></div></div>`;
   const bad=!d.scanning&&!d.info&&slipNeedQR();
   const st=d.scanning?'<p class="sm mut" style="margin:8px 0 0">⏳ กำลังตรวจรูปสลิป…</p>':d.info?`<p class="sm" style="margin:8px 0 0;color:#1d6b3a">✓ พบ QR สลิปโอนเงิน${d.info.bank?' · '+esc(d.info.bank):''}</p>`:
     bad?`<p class="sm" style="margin:8px 0 0;color:var(--red)">✗ รูปนี้ไม่ใช่สลิปโอนเงิน หรืออ่าน QR บนสลิปไม่ได้<br><span class="mut">กรุณาแนบสลิปที่บันทึกจากแอปธนาคารแบบเต็มใบ (ไม่ครอป ไม่ถ่ายจากจอ) ให้เห็น QR มุมสลิปชัดเจน</span></p>`:['bank','promptpay'].includes(payCh)?'<p class="sm" style="margin:8px 0 0;color:var(--warn)">⚠ ระบบอ่าน QR บนสลิปไม่ได้ หรือรูปนี้ไม่ใช่สลิปจากแอปธนาคาร<br><span class="mut">ส่งได้ แต่สถานะจะเป็น “รอตรวจสลิป” จนกว่าเจ้าหน้าที่จะตรวจยอดเงินเข้าบัญชี — แนะนำให้แนบสลิปเต็มใบที่บันทึกจากแอปธนาคาร</span></p>':'<p class="sm" style="margin:8px 0 0;color:var(--warn)">⚠ ไม่พบ QR สลิป — เจ้าหน้าที่จะตรวจด้วยตา</p>';
@@ -1897,6 +1902,17 @@ async function saveBookingImage(b){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast('บันทึกรูปรายละเอียดการจองแล้ว')}
 const slipVer=b=>{const v=b.slipVerify;if(!v||(b.slipIssue?.length&&!v.ok))return '';const w=[];if(v.ok&&!b.slipIssue?.length){if(v.dup)w.push('เคยตรวจสลิปนี้แล้ว (อาจใช้ซ้ำกับที่อื่น)');if(v.recvOk===false)w.push('บัญชีผู้รับไม่ตรงกับบัญชีของเรา');if(v.old)w.push('โอนก่อนเวลาจอง (อาจเป็นสลิปเก่า)');if(+v.amount<+(b.paidAmount||b.total))w.push('ยอดไม่ครบ')}
   return v.ok?`<p class="sm" style="margin-top:-4px;color:${w.length?'var(--red)':b.slipIssue?.length?'var(--ink)':'#1d6b3a'}">${w.length?'⚠':b.slipIssue?.length?'ℹ️':'✓'} ตรวจกับธนาคาร (${esc(v.provider||'SlipOK')}): ยอด ${baht(v.amount)}${v.time?` · โอน ${fmtDT(v.time)}`:''}${v.recv||v.recvName?` · ผู้รับ ${esc([v.recvName,v.recv].filter(Boolean).join(' '))}`:''}${w.length?'<br><b>'+w.join(' · ')+'</b>':''}</p>`:`<p class="sm" style="margin-top:-4px;color:${v.notFound?'var(--red)':'var(--warn)'}">⚠ ตรวจกับธนาคาร (${esc(v.provider||'SlipOK')}) ไม่ผ่าน: ${v.notFound?'<b>':''}${esc(v.msg||'-')}${v.notFound?'</b>':''} — กรุณาตรวจยอดเข้าบัญชีจริงก่อนยืนยัน</p>`};
+const SF={ok:['✅','ตรวจกับธนาคารผ่าน',0],qr:['✓','QR สลิปถูกต้อง',0],nochk:['•','ยังไม่ได้ตรวจกับธนาคาร',0],wait:['⏳','ธนาคารยังไม่ส่งข้อมูล',1],sys:['⚠','ตรวจอัตโนมัติไม่ได้',1],old:['⏱','โอนก่อนเวลาจอง',2],recv:['🏦','บัญชีผู้รับไม่ตรง',2],short:['💰','ยอดไม่ครบ',2],vdup:['🔁','เคยตรวจแล้ว (อาจใช้ซ้ำ)',2],dup:['🔁','สลิปซ้ำ',3],fake:['❌','ไม่พบที่ธนาคาร (อาจปลอม)',3],notslip:['🚫','ไม่ใช่สลิป / อ่าน QR ไม่ได้',3]};
+const SRK={notslip:'ไม่ใช่สลิป',dup:'สลิปซ้ำ',short:'ยอดไม่ครบ',fake:'ไม่พบที่ธนาคาร',recv:'บัญชีผู้รับไม่ตรง',old:'สลิปเก่า',vdup:'เคยตรวจแล้ว'};
+function slipFlags(b){if(!b.slip)return [];const f=new Set(),v=b.slipVerify,I=b.slipIssue||[];
+  I.forEach(x=>{const k=x.k==='noqr'?'notslip':x.k==='bank'?(/ไม่พบรายการ|QR ไม่ใช่สลิปที่ธนาคารรู้จัก/.test(x.t)?'fake':/ยังไม่ส่งข้อมูล/.test(x.t)?'wait':'sys'):x.k;if(SF[k])f.add(k)});
+  if(!I.length){if(v){if(v.ok){if(v.dup)f.add('vdup');if(v.recvOk===false)f.add('recv');if(v.old)f.add('old');if(+v.amount<+(b.paidAmount||b.total))f.add('short')}else f.add(v.notFound?'fake':/ยังไม่ส่งข้อมูล/.test(v.msg||'')?'wait':'sys')}
+    else if(['bank','promptpay'].includes(b.payChannel)&&!b.slipRef)f.add('notslip')}
+  if(![...f].some(k=>SF[k][2]>=1))f.add(v?.ok?'ok':b.slipRef?'qr':'nochk');
+  return [...f].sort((a,c)=>SF[c][2]-SF[a][2])}
+const slipChips=b=>slipFlags(b).map(k=>`<span class="schip s${SF[k][2]}">${SF[k][0]} ${SF[k][1]}</span>`).join('');
+const slipRejLine=b=>{const R=b.slipRej||[];if(!R.length)return '';const l=R[R.length-1];return `<div><a href="#" class="sm" style="color:var(--red)" data-act="sliprej" data-id="${b.id}">⛔ แนบสลิปถูกปฏิเสธ ${R.length} ครั้ง</a> <span class="sm mut">(ล่าสุด: ${esc(SRK[l.k]||l.k)})</span></div>`};
+const slipMatch=(b,k)=>k==='rej'?!!(b.slipRej||[]).length:!b.slip?false:k==='bad'?slipFlags(b).some(x=>SF[x][2]>=2):k==='ok'?slipFlags(b).every(x=>SF[x][2]===0):k==='dup'?slipFlags(b).some(x=>x==='dup'||x==='vdup'):slipFlags(b).includes(k);
 const slipWarn=b=>{const v=b.slipVerify;return !!b.slipIssue?.length||!!(v&&(!v.ok||v.dup||v.recvOk===false||v.old))};
 const slipIss=b=>b.slipIssue?.length?`<p class="sm" style="color:var(--red);margin-top:-4px">⚠ <b>ระบบตรวจไม่ผ่าน:</b> ${b.slipIssue.map(x=>esc(x.t)).join(' · ')}<br><span class="mut">ตรวจยอดเงินเข้าบัญชีจริงก่อนกด “ยืนยันรับเงิน”</span></p>`:'';
 const hasIss=(b,k)=>!!b.slipIssue?.some(x=>x.k===k);
@@ -1912,7 +1928,7 @@ function parseSlipQr(raw){const s=String(raw||'').trim();if(s.length<20||s.lengt
   const sub=tl(T['00']);if(!sub)return null;const S=Object.fromEntries(sub);
   if(S['00']==='01'&&S['01']==='01'){const ref=S['03']||'';return ref.length>=6?{kind:'truemoney',bank:'TrueMoney',ref}:null}
   if(S['00']!==undefined&&S['00']!=='000001')return null;if(T['51']!=='TH')return null;const ref=S['02']||'';if(ref.length<10)return null;return {kind:'bank',bank:BANKS[S['01']]||S['01']||'',ref}}
-const slipNeedQR=()=>['bank','promptpay'].includes(payCh)&&PUB.settings.slipFail==='reject'; // โหมดปฏิเสธ: ไม่ใช่สลิป → ไม่ให้ส่ง · โหมดรอตรวจ (ค่าเริ่มต้น): ส่งได้ สถานะ "รอตรวจสลิป"
+const slipNeedQR=()=>['bank','promptpay'].includes(payCh)&&PUB.settings.slipPolicy!=='review'; // โหมดปฏิเสธ: ไม่ใช่สลิป → ไม่ให้ส่ง · โหมดรอตรวจ (ค่าเริ่มต้น): ส่งได้ สถานะ "รอตรวจสลิป"
 /* อ่าน QR บนสลิปโอนเงิน (ใช้ตรวจสลิปจริง/ซ้ำ) */
 let jsqrP=null;const loadJsQR=()=>jsqrP||(jsqrP=new Promise((ok,no)=>{if(window.jsQR)return ok(window.jsQR);const s=document.createElement('script');s.src='/vendor/jsqr.js';s.onload=()=>ok(window.jsQR);s.onerror=no;document.head.appendChild(s)}));
 async function slipQR(file){const jsQR=await loadJsQR();const url=URL.createObjectURL(file);
@@ -1938,7 +1954,7 @@ document.addEventListener('change',async e=>{
     }finally{busy=false}}
   if(el.dataset.chimg){const f=el.files[0];if(!f)return;const k2=el.dataset.chimg;const d=await shrinkTo(f,1000,.9);const u=d&&await uploadImg(d);if(!u)return;chImgDraft[k2]=u;document.getElementById('chprev_'+k2).innerHTML=`<img src="${u}" style="max-width:160px;border-radius:8px;border:1px solid var(--line)"> <span class="sm mut">ยังไม่บันทึก</span>`;return}
   if(!k)return;
-  if(k==='bkstatus')bkF.status=el.value;else if(k==='bkfrom')bkF.from=el.value;else if(k==='bkto')bkF.to=el.value;else if(k==='bkq')bkF.q=el.value;else if(k==='bksort')bkF.sort=el.value;
+  if(k==='bkstatus')bkF.status=el.value;else if(k==='bkfrom')bkF.from=el.value;else if(k==='bkto')bkF.to=el.value;else if(k==='bkq')bkF.q=el.value;else if(k==='bksort')bkF.sort=el.value;else if(k==='bkslip')bkF.slip=el.value;
   else if(k==='accfrom')acc.from=el.value;else if(k==='accto')acc.to=el.value;else if(k==='auf')auF=el.value;else if(k==='qdate')qDate=el.value||today();else if(k==='calfrom'){calR.from=el.value;if(calR.to<calR.from)calR.to=calR.from}else if(k==='calto')calR.to=el.value;
   else if(k==='jrfrom')jr.from=el.value;else if(k==='jrto')jr.to=el.value;else if(k==='jrtype')jr.type=el.value;else if(k==='jrq')jr.q=el.value.trim();else if(k==='pkfrom')pk.from=el.value;else if(k==='pkto')pk.to=el.value;
   else if(k==='reassign'){call('reassign',{id:el.dataset.id,guideId:el.value,slot:+el.dataset.slot||1});return}
@@ -1979,7 +1995,7 @@ document.addEventListener('submit',async e=>{
   if(kind==='promo'){const body={id:f.dataset.id||'',name:fd.name,from:fd.from,to:fd.to,cap:fd.cap,note:fd.note,active:!!fd.active};let r=await call('promoSave',body);if(!r)return;
     if(r.confirm){if(!await confirmBox('ตั้งโปรโมชั่นทับการจองที่มีไกด์',promoHitHTML(r.confirm),'ยืนยัน เปลี่ยนเป็นเดินฟรี','red'))return toast('ยังไม่ได้บันทึกโปรโมชั่น');r=await call('promoSave',{...body,confirm:true});if(!r)return}closeModal();return}
   if(kind==='season'){const k=fd.kind==='date'?'date':'month';if(await call('seasonSave',{id:f.dataset.id||'',name:fd.name,kind:k,from:k==='date'?fd.dfrom:fd.mfrom,to:k==='date'?fd.dto:fd.mto,active:!!fd.active}))closeModal();return}
-  if(kind==='payments'){const p={...fd,slipFail:fd.slipFail==='reject'?'reject':'review'};['bank','promptpay','paypal','alipay','truemoney'].forEach(k=>p[k+'_on']=!!fd[k+'_on']);p.paypal_passFee=!!fd.paypal_passFee;
+  if(kind==='payments'){const p={...fd,slipPolicy:['reject','review'].includes(fd.slipPolicy)?fd.slipPolicy:'mixed'};['bank','promptpay','paypal','alipay','truemoney'].forEach(k=>p[k+'_on']=!!fd[k+'_on']);p.paypal_passFee=!!fd.paypal_passFee;
     for(const k in chImgDraft)p[k+'_image']=chImgDraft[k];if(await call('paymentsSave',p))chImgDraft={};return}
   if(kind==='reschedule'){if(await call('reschedule',{id:f.dataset.id,date:fd.date,time:fd.time}))closeModal();return}
   if(kind==='guide'){const R=fd.gtype==='reserve';if(await call('guideSave',{...fd,id:f.dataset.id||'',active:!!fd.active,createAcct:!!fd.createAcct,reserve:R,priority:R?'':fd.order,rOrder:R?fd.order:''}))closeModal();return}
