@@ -201,6 +201,13 @@ function notifyGuide(db, g, b, kind) {
 }
 /* แจ้งเตือนในแอปถึงผู้จัดการไกด์/ผู้ดูแลระบบ */
 const MGR_ROLES = ['guidemgr', 'admin', 'superadmin'];
+/* แจ้งเตือนผู้ใช้หลังบ้านทาง LINE (ผูกที่เมนู ฉัน) — แต่ละคนเลือกเปิด/ปิดได้ทีละเรื่อง (u.lineEv) */
+export const STAFF_EV = { newbook: '🆕 มีการจองใหม่', slipwait: '🧾 สลิปรอตรวจ', paid: '✅ ชำระเงินสำเร็จ' };
+function notifyStaffLine(db, ev, body, bookingId) {
+  const title = STAFF_EV[ev], skip = db.$actor?.id;
+  for (const u of db.users) if (u.active && u.role !== 'guide' && u.lineUserId && u.id !== skip && (u.lineEv?.[ev] ?? true))
+    db.$notify.push({ id: uid(), at: nowISO(), guideId: null, bookingId: bookingId || '', channel: 'line', to: u.lineUserId, toLabel: u.name, title, message: `[ผาแง่ม] ${title}\n${body}\n\n${SITE_URL}/#admin-bookings`, status: 'pending' });
+}
 function notifyManagers(db, title, body, bookingId) {
   db.$notify.push({ id: uid(), at: nowISO(), guideId: null, bookingId: bookingId || '', channel: 'push', to: 'roles:' + MGR_ROLES.join(','), toLabel: 'ผู้จัดการไกด์ (แอป)', title, body, url: '/#admin-today', message: `${title}\n${body}`, status: 'pending' });
 }
@@ -338,6 +345,7 @@ function confirmPayment(db, b, how) {
   b.status = 'paid'; b.paidConfirmedBy = db.$actor?.name || 'ระบบอัตโนมัติ'; b.paidConfirmedAt = nowISO();
   const g = assignOnPay(db, b);
   notifyCustomer(db, b, 'confirmed');
+  notifyStaffLine(db, 'paid', `${b.code} · ${baht(b.paidAmount || b.total)} · ${how}\n${b.name} · ${b.people} คน · เดิน ${fmtDateS(b.date)} ${b.time} น.\nไกด์: ${g ? gNames(db, b) : 'ยังไม่มีไกด์ว่าง'}`, b.id);
   if (missingG(b)) notifyManagers(db, '⚠️ มีงานที่ยังไม่มีไกด์', `${b.code} · ${fmtDateS(b.date)} ${b.time} น. · ${b.people} คน${g ? ` · ยังขาดไกด์ ${missingG(b)} คน` : ''}`, b.id);
   log(db, 'confirm_payment', `${how} ${b.code} ${baht(b.paidAmount || b.total)}${b.payFee ? ` (รวมค่าธรรมเนียม PayPal ${baht(b.payFee)})` : ''} → ${g ? 'ไกด์ ' + gNames(db, b) : '(ยังไม่มีไกด์ว่าง)'}${missingG(b) && g ? ` (ยังขาดไกด์ ${missingG(b)} คน)` : ''}`);
   return g;
@@ -422,7 +430,7 @@ export function bookingView(b) {
   const k = ['id', 'code', 'date', 'time', 'people', 'pax', 'groupFee', 'entryTotal', 'entryRates', 'paidConfirmedAt', 'vehicles', 'vehicleFee', 'motos', 'motoFee', 'vehicleTotal', 'guidesNeeded', 'extraGuideFee', 'extraGuideTotal', 'total', 'status', 'expiresAt', 'payChannel', 'paidAmount', 'payFee', 'cancelReason', 'expired', 'name', 'createdAt'];
   const o = {}; k.forEach(x => o[x] = b[x]); o.slip = !!b.slip; if (b.refund) o.refund = { amt: b.refund.amt, st: b.refund.st, date: b.refund.date || null }; o.phone = b.phone.replace(/^(\d{3})\d+(\d{3})$/, '$1xxxx$2'); if (b.email) o.email = b.email.replace(/^(.{2})[^@]*(@.*)$/, '$1***$2'); return o;
 }
-const safeUser = u => ({ id: u.id, no: u.no || null, username: u.username, name: u.name, email: u.email || '', phone: u.phone || '', role: u.role, guideId: u.guideId || null, active: u.active });
+const safeUser = u => ({ id: u.id, no: u.no || null, username: u.username, name: u.name, email: u.email || '', phone: u.phone || '', role: u.role, guideId: u.guideId || null, active: u.active, line: !!u.lineUserId, lineEv: u.lineEv || null });
 export function adminState(db, actor) {
   const base = { settings: db.settings, site: db.site, rotSeq: db.rotSeq, lastGuideId: db.lastGuideId, me: safeUser(actor), today: today(), notifSeenAt: db.users.find(u => u.id === actor.id)?.notifSeenAt || '' };
   if (actor.role === 'guide') {
@@ -492,6 +500,7 @@ export const publicActions = {
     };
     db.bookings.push(b);
     db.$actor = { id: '-', name: 'ลูกค้า (' + name + ')', role: 'public' };
+    notifyStaffLine(db, 'newbook', `${b.code} · เดิน ${fmtDateS(b.date)} ${b.time} น. · ${people} คน · ${baht(b.total)}\n${name} · ${phone}\nสถานะ: รอชำระเงิน (ภายใน ${+s.payDeadlineMin || 30} นาที)`, b.id);
     log(db, 'booking', `จองใหม่ ${b.code} ${fmtDate(b.date)} ${b.time} · ${people} คน${gn > 1 ? ` (ไกด์ ${gn} คน +${baht(xTotal)})` : ''} · ${baht(b.total)}${same.length ? ` (ยืนยันจองเพิ่ม — เบอร์/อีเมลนี้มีการจองวันเดียวกันอยู่แล้ว ${same.length} รายการ)` : ''}`);
     return { booking: bookingView(b) };
   },
@@ -520,6 +529,8 @@ export const publicActions = {
       return { booking: bookingView(b), verified: true };
     }
     notifyCustomer(db, b, 'slip');
+    const why = v && !v.ok ? b.slipVerify.msg : v?.ok && +v.amount < need ? `ยอดในสลิป ${baht(v.amount)} ไม่ครบ` : rOk === false ? 'บัญชีผู้รับไม่ตรง' : tOld ? 'สลิปโอนก่อนเวลาจอง' : v?.dup ? 'ผู้ตรวจแจ้งว่าสลิปเคยถูกตรวจแล้ว' : ch.mode !== 'auto' ? 'ช่องทางนี้ตั้งให้เจ้าหน้าที่ตรวจเอง' : !v ? 'ตรวจอัตโนมัติไม่ได้' : '';
+    notifyStaffLine(db, 'slipwait', `${b.code} · ${baht(b.paidAmount || b.total)} ผ่าน ${CH_LAB[p.channel] || p.channel}\n${b.name} · ${b.people} คน · เดิน ${fmtDateS(b.date)} ${b.time} น.${why ? `\n⚠ ${why}` : ''}\nกรุณาตรวจสลิปแล้วกด “ยืนยันรับเงิน”`, b.id);
     return { booking: bookingView(b), verified: false, verifyMsg: v && !v.ok ? b.slipVerify.msg : '' };
   },
 };
@@ -1192,5 +1203,27 @@ ${SITE_URL}/#admin-today`;
     db.$dropUsers = drop;
     log(db, 'reset', `ล้างข้อมูลเพื่อเริ่มใหม่: ${sum.join(' · ')} (เก็บการตั้งค่าและเนื้อหาเว็บไว้)`);
     return { msg: 'ล้างข้อมูลเรียบร้อยแล้ว' };
+  },
+  /* ----- ผู้ใช้หลังบ้านผูก LINE รับแจ้งเตือน (เมนู ฉัน) ----- */
+  lineCode(db) { // รหัสผูก 6 ตัว อายุ 30 นาที → ส่งข้อความ "ผูกหลังบ้าน XXXXXX" ใน LINE OA
+    const u = db.users.find(x => x.id === db.$actor.id); if (!u || u.role === 'guide') fail('เมนูนี้สำหรับผู้ใช้หลังบ้าน');
+    if (!String(db.settings.lineOa || '').trim().startsWith('@')) fail('ยังไม่ได้ตั้งค่า LINE OA ของชุมชน — ผู้ดูแลระบบตั้งได้ที่ 🧭 มอบหมายงานไกด์ → ผูก LINE');
+    const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(6));
+    u.lineCode = [...r].map(x => A[x % A.length]).join(''); u.lineCodeExp = Date.now() + 30 * 60e3;
+    return { code: u.lineCode, oa: String(db.settings.lineOa).trim() };
+  },
+  lineMeSave(db, p) {
+    const u = db.users.find(x => x.id === db.$actor.id) || fail('ไม่พบผู้ใช้');
+    u.lineEv = Object.fromEntries(Object.keys(STAFF_EV).map(k => [k, !!p[k]]));
+    return { msg: 'บันทึกการแจ้งเตือนแล้ว' };
+  },
+  lineMeTest(db) {
+    const u = db.users.find(x => x.id === db.$actor.id) || fail('ไม่พบผู้ใช้'); if (!u.lineUserId) fail('ยังไม่ได้ผูก LINE');
+    db.$notify.push({ id: uid(), at: nowISO(), guideId: null, bookingId: '', channel: 'line', to: u.lineUserId, toLabel: u.name, message: `[ผาแง่ม] 🔔 ทดสอบแจ้งเตือน\nคุณ${u.name} จะได้รับแจ้งเตือนจากระบบหลังบ้านทาง LINE นี้`, status: 'pending' });
+    return { msg: 'ส่งข้อความทดสอบแล้ว — ดูใน LINE' };
+  },
+  lineMeUnlink(db, p) { // ผู้ใช้ยกเลิกเอง หรือผู้ดูแลระบบสูงสุดยกเลิกให้ (p.id)
+    const id = p.id && db.$actor.role === 'superadmin' ? p.id : db.$actor.id, u = db.users.find(x => x.id === id) || fail('ไม่พบผู้ใช้');
+    u.lineUserId = ''; log(db, 'user', `ยกเลิกการผูก LINE ของ ${u.name}`); return { msg: 'ยกเลิกการผูก LINE แล้ว' };
   },
 };

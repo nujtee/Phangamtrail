@@ -293,6 +293,17 @@ export class Engine extends DurableObject {
         if (ev.type === 'follow') { replies.push([ev.replyToken, `สวัสดีครับ ไกด์ผาแง่มพิมพ์ ${how} ที่ลงทะเบียนไว้ เพื่อผูกบัญชีและรับแจ้งเตือนงานนำเที่ยว`]); continue }
         if (ev.type !== 'message' || ev.message?.type !== 'text') continue;
         const text = ev.message.text.trim(), digits = text.replace(/\D/g, '');
+        const sm = text.match(/^ผูกหลังบ้าน\s*[:：]?\s*([A-Za-z0-9]{6})\b/); // ผู้ใช้หลังบ้านผูก LINE (รหัสจากเมนู ฉัน)
+        if (sm) {
+          const code = sm[1].toUpperCase(), u = db.users.find(x => x.active && x.role !== 'guide' && x.lineCode === code && x.lineCodeExp > Date.now());
+          if (u) {
+            db.users.forEach(x => { if (x !== u && x.lineUserId === userId) x.lineUserId = '' });
+            u.lineUserId = userId; delete u.lineCode; delete u.lineCodeExp;
+            db.$audit.push({ id: uid(), at: nowISO(), userId: u.id, userName: u.name, action: 'user', detail: `ผูก LINE รับแจ้งเตือนหลังบ้าน (${u.name})` });
+            replies.push([ev.replyToken, `ผูก LINE สำเร็จ ✅\nคุณ${u.name} จะได้รับแจ้งเตือนจากระบบหลังบ้าน: มีการจองใหม่ · สลิปรอตรวจ · ชำระเงินสำเร็จ\nเลือกเปิด/ปิดแต่ละเรื่องได้ที่เมนู “ฉัน” ในระบบหลังบ้าน`]);
+          } else replies.push([ev.replyToken, 'รหัสผูกไม่ถูกต้องหรือหมดอายุแล้ว — กรุณากด “ผูก LINE” ที่เมนู ฉัน ในระบบหลังบ้านเพื่อสร้างรหัสใหม่']);
+          continue;
+        }
         const norm = t => String(t || '').toLowerCase().replace(/^(นาย|นางสาว|นาง|น\.ส\.|mr\.?|mrs\.?|ms\.?|miss)\s*/i, '').replace(/[\s.]+/g, '');
         let g = null, err = '';
         const qr = /^ผูก\s*LINE/i.test(text); // ข้อความจาก QR ผูก LINE รายคน: "ผูก LINE: ชื่อ นามสกุล เบอร์"

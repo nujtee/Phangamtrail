@@ -627,7 +627,8 @@ function pMe(){const u=me(),inst=isStandalone();
   return `<h2>แอปและแจ้งเตือน</h2>
    <div class="card"><h3>1. ติดตั้งแอปลงมือถือ</h3>${instBox}</div>
    <div class="card"><h3>2. แจ้งเตือนในเครื่องนี้</h3><p class="sm mut" style="margin-top:-4px">${u.role==='guide'?'งานใหม่ · งานถูกเปลี่ยน/ยกเลิก · เตือนคืนก่อนเดินป่า':'ไกด์แจ้งไม่ว่าง · มีงานที่ยังไม่มีไกด์ · ไกด์ยังไม่กดเริ่มเมื่อเลยเวลา 15 นาที'} (ส่งคู่กับ LINE/อีเมลเหมือนเดิม)</p>${pushBox}</div>
-   <div class="card"><h3>3. บัญชี</h3><p class="sm">${esc(u.name)} · ${ROLES[u.role].label}</p><div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost sm" data-act="chpw">🔑 เปลี่ยนรหัสผ่าน</button><button class="btn ghost sm" data-act="reloaddata">🔄 โหลดข้อมูลล่าสุด</button><button class="btn ghost sm" data-act="logout" style="color:var(--red)">ออกจากระบบ</button></div></div>`}
+   ${u.role==='guide'?'':staffLineCard()}
+   <div class="card"><h3>${u.role==='guide'?3:4}. บัญชี</h3><p class="sm">${esc(u.name)} · ${ROLES[u.role].label}</p><div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost sm" data-act="chpw">🔑 เปลี่ยนรหัสผ่าน</button><button class="btn ghost sm" data-act="reloaddata">🔄 โหลดข้อมูลล่าสุด</button><button class="btn ghost sm" data-act="logout" style="color:var(--red)">ออกจากระบบ</button></div></div>`}
 const u8=b=>{const p='='.repeat((4-b.length%4)%4),r=atob((b+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))};
 async function pushOn(){try{const perm=await Notification.requestPermission();if(perm!=='granted'){render();return toast('ไม่ได้รับอนุญาตให้แจ้งเตือน')}
   const k=await api('/api/push/key');const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
@@ -1276,6 +1277,28 @@ const RST_ACT={
     <form data-form="reset"><div class="field"><label>พิมพ์คำว่า “ล้างข้อมูล” เพื่อยืนยัน</label><input name="confirm" autocomplete="off"></div>
     <div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ยกเลิก</button><button class="btn red" type="submit">ล้างข้อมูลถาวร</button></div></form>`)},
 };
+/* ผู้ใช้หลังบ้านผูก LINE รับแจ้งเตือน: การจองใหม่ · สลิปรอตรวจ · ชำระเงินสำเร็จ */
+const STAFF_EV=[['newbook','🆕 มีการจองใหม่','ลูกค้ากดจอง (ยังไม่ชำระเงิน)'],['slipwait','🧾 สลิปรอตรวจ','ลูกค้าส่งสลิปที่ระบบยืนยันอัตโนมัติไม่ได้ ต้องตรวจเอง'],['paid','✅ ชำระเงินสำเร็จ','ตรวจสลิปผ่าน (อัตโนมัติหรือเจ้าหน้าที่ยืนยัน) พร้อมไกด์ที่ได้งาน']];
+let LNK=null;
+function staffLineCard(){const mu=DB.users.find(x=>x.id===me().id)||{},oa=(DB.settings.lineOa||'').trim(),E=mu.lineEv||{};
+  const body=!oa.startsWith('@')?`<p class="sm">ยังไม่ได้ตั้งค่า <b>LINE OA</b> ของชุมชน — ${can('editGuides')?'ตั้งได้ที่ <a href="#admin-guides">🧭 มอบหมายงานไกด์</a> → แท็บ ผูก LINE':'แจ้งผู้ดูแลระบบให้ตั้งค่าก่อน'}</p>`
+   :!mu.line?`<p class="sm" style="margin-top:0">รับแจ้งเตือนทาง LINE เมื่อมีการจองใหม่ · สลิปรอตรวจ · ชำระเงินสำเร็จ (ผ่าน LINE OA <b>${esc(oa)}</b>)</p><button class="btn" data-act="lnkstart">📱 ผูก LINE</button>`
+   :`<p style="margin-top:0">✅ ผูก LINE แล้ว — เลือกเรื่องที่ต้องการรับ:</p>${STAFF_EV.map(([k,l,d])=>`<label style="display:flex;gap:10px;align-items:flex-start;margin:8px 0;cursor:pointer"><input type="checkbox" style="width:auto;margin-top:4px" data-act="lnkev" data-k="${k}"${E[k]!==false?' checked':''}><span><b>${l}</b><br><span class="sm mut">${d}</span></span></label>`).join('')}
+     <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn ghost sm" data-act="lnktest">ส่งข้อความทดสอบ</button><button class="btn ghost sm" data-act="lnkoff" style="color:var(--red)">ยกเลิกการผูก LINE</button></div>
+     <p class="sm mut" style="margin:8px 0 0">ข้อความ LINE นับรวมในโควตาข้อความรายเดือนของ LINE OA</p>`;
+  return `<div class="card"><h3>3. แจ้งเตือนทาง LINE</h3>${body}</div>`}
+const LNK_ACT={
+  lnkstart:async()=>{const r=await call('lineCode',{});if(!r)return;const url=`https://line.me/R/oaMessage/${encodeURIComponent(r.oa)}/?${encodeURIComponent('ผูกหลังบ้าน '+r.code)}`;
+    openModal(`<h3>📱 ผูก LINE รับแจ้งเตือน</h3><div style="text-align:center">${qrSvg(url,220)}</div>
+     <p style="text-align:center;margin:6px 0"><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">เปิด LINE บนเครื่องนี้</a></p>
+     <ol class="sm" style="padding-left:18px;margin:8px 0"><li>บนมือถือ: กด <b>เปิด LINE บนเครื่องนี้</b> · บนคอมพิวเตอร์/iPad: สแกน QR ด้วยมือถือที่ใช้ LINE</li><li>LINE จะเปิดแชทกับ <b>${esc(r.oa)}</b> พร้อมข้อความ “ผูกหลังบ้าน ${esc(r.code)}” → กด <b>ส่ง</b> (ถ้ายังไม่เป็นเพื่อน ให้กดเพิ่มเพื่อนก่อน)</li><li>OA ตอบกลับ “ผูก LINE สำเร็จ” และหน้านี้จะเปลี่ยนเป็น ✅ เอง</li></ol>
+     <p class="sm mut">รหัส <b>${esc(r.code)}</b> ใช้ได้ 30 นาที</p><div class="mact"><button class="btn ghost" data-act="mcancel">ปิด</button></div>`);
+    clearInterval(LNK);LNK=setInterval(async()=>{if(!document.getElementById('modal').classList.contains('show')){clearInterval(LNK);return}await loadAdmin();if(DB.users.find(x=>x.id===me().id)?.line){clearInterval(LNK);closeModal();render();toast('ผูก LINE สำเร็จ ✅')}},4000)},
+  lnkev:el=>{const o={};document.querySelectorAll('[data-act=lnkev]').forEach(x=>o[x.dataset.k]=x.checked);call('lineMeSave',o)},
+  lnktest:()=>call('lineMeTest',{}),
+  lnkoff:async()=>{if(!await confirmBox('ยกเลิกการผูก LINE?','จะไม่ได้รับแจ้งเตือนทาง LINE อีก (ผูกใหม่ได้ทุกเมื่อ)','ยกเลิกการผูก','red'))return;call('lineMeUnlink',{})},
+  lnkoffu:async el=>{const u=DB.users.find(x=>x.id===el.dataset.id);if(!await confirmBox('ยกเลิกการผูก LINE?',`${esc(u?.name||'')} จะไม่ได้รับแจ้งเตือนทาง LINE อีก`,'ยกเลิกการผูก','red'))return;call('lineMeUnlink',{id:el.dataset.id})},
+};
 function pNotifications(){
   const L=DB.notifications.filter(n=>ntF==='all'||n.channel===ntF).slice(0,80);
   return `<div class="hd"><h2>การแจ้งเตือน</h2><div class="tabs">${[['all','ทั้งหมด'],['line','LINE'],['email','อีเมล'],['push','แอป']].map(([k,l])=>`<button data-act="ntf" data-k="${k}" class="${ntF===k?'on':''}">${l}</button>`).join('')}</div></div>
@@ -1286,7 +1309,7 @@ function pNotifications(){
 function pUsers(){
   return `<div class="hd"><h2>จัดการผู้ใช้</h2><button class="btn" data-act="userform">+ เพิ่มผู้ใช้</button></div>
   <div class="card"><div class="tbl-wrap"><table><tr><th>ID</th><th>ชื่อผู้ใช้</th><th>ชื่อ</th><th>ติดต่อ</th><th>ตำแหน่ง</th><th>ผูกกับไกด์</th><th>สถานะ</th><th></th></tr>
-  ${[...DB.users].sort((a,b)=>(a.no||1e9)-(b.no||1e9)).map(u=>`<tr><td class="mut">${u.no?'U'+String(u.no).padStart(3,'0'):'-'}</td><td><b>${esc(u.username)}</b></td><td>${esc(u.name)}</td><td class="sm">${u.phone?'📞 '+esc(u.phone):''}${u.phone&&u.email?'<br>':''}${u.email?'✉️ '+esc(u.email):''}${!u.phone&&!u.email?'<span class="mut">-</span>':''}</td><td>${ROLES[u.role].label}</td><td>${u.guideId?esc(gName(DB,u.guideId)):'-'}</td><td>${u.active?badge(['ใช้งาน','b-ok']):badge(['ระงับ','b-gray'])}</td>
+  ${[...DB.users].sort((a,b)=>(a.no||1e9)-(b.no||1e9)).map(u=>`<tr><td class="mut">${u.no?'U'+String(u.no).padStart(3,'0'):'-'}</td><td><b>${esc(u.username)}</b></td><td>${esc(u.name)}${u.line?` <span class="badge b-ok" title="ผูก LINE รับแจ้งเตือนแล้ว">LINE</span>${me()?.role==='superadmin'&&u.role!=='guide'?` <button class="btn ghost sm" data-act="lnkoffu" data-id="${u.id}" title="ยกเลิกการผูก LINE">✕</button>`:''}`:''}</td><td class="sm">${u.phone?'📞 '+esc(u.phone):''}${u.phone&&u.email?'<br>':''}${u.email?'✉️ '+esc(u.email):''}${!u.phone&&!u.email?'<span class="mut">-</span>':''}</td><td>${ROLES[u.role].label}</td><td>${u.guideId?esc(gName(DB,u.guideId)):'-'}</td><td>${u.active?badge(['ใช้งาน','b-ok']):badge(['ระงับ','b-gray'])}</td>
    <td><button class="btn ghost sm" data-act="userform" data-id="${u.id}">แก้ไข</button></td></tr>`).join('')}</table></div></div>
   <div class="card"><h3>สิทธิ์ตามตำแหน่ง</h3><div class="tbl-wrap"><table><tr><th>ตำแหน่ง</th><th>เมนูที่เข้าถึงได้</th></tr>${Object.values(ROLES).map(r=>`<tr><td><b>${r.label}</b></td><td class="sm">${r.pages.map(p=>PAGES[p].replace(/^\S+\s/,'')).join(' · ')}</td></tr>`).join('')}</table></div></div>`;
 }
@@ -1766,7 +1789,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
   csv:()=>{const r=accRange(),L=DB.bookings.filter(b=>b.status==='paid'&&inR(b.date,r));const rows=[['date','code','guide','people','guide_fee','village','park','entry','cars','motorcycles','vehicle_fee','total'],...L.map(b=>[b.date,b.code,gNames(DB,b),b.people,gTotal(b),b.split.village,b.split.park,b.entryTotal,b.vehicles||0,b.motos||0,b.vehicleTotal||0,b.total])];
     navigator.clipboard?.writeText(rows.map(r=>r.join(',')).join('\n')).then(()=>toast('คัดลอก CSV แล้ว วางใน Excel/Sheets ได้เลย'),()=>toast('คัดลอกไม่ได้'))},
 };
-Object.assign(ACT,ACCT_ACT,P2_ACT,RST_ACT);
+Object.assign(ACT,ACCT_ACT,P2_ACT,RST_ACT,LNK_ACT);
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;if(el.tagName==='A')e.preventDefault();ACT[el.dataset.act]?.(el,e)});
 /* ปิดหน้าต่างเมื่อคลิกพื้นหลัง — เฉพาะหน้าต่างที่ไม่มีฟอร์ม และต้องกดเริ่ม+ปล่อยบนพื้นหลังจริง (กันหน้าต่างกรอกข้อมูลปิดเองระหว่างพิมพ์/ลากเลือกข้อความ) */
 let mdownBg=false;const MD=document.getElementById('modal');
