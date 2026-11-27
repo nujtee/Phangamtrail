@@ -414,25 +414,28 @@ function slipValidate(db, p) {
   if (b.status !== 'pending') fail('รายการนี้ไม่อยู่ในสถานะรอชำระ');
   const ch = db.settings.channels[p.channel]; if (!ch?.on) fail('ช่องทางชำระเงินไม่ถูกต้อง');
   const qr = String(p.qr || '').trim().slice(0, 512), hash = String(p.hash || '').slice(0, 64), info = parseSlipQr(qr);
-  if (SLIP_QR_CH.includes(p.channel) && db.settings.slipStrict !== false && !info) fail(NOT_SLIP);
+  // settings.slipFail: 'review' (ค่าเริ่มต้น) = สลิปตรวจไม่ผ่านก็รับไว้ สถานะ "รอตรวจสลิป" ให้เจ้าหน้าที่ตรวจ · 'reject' = ปฏิเสธให้ลูกค้าแนบใหม่
+  const rej = db.settings.slipFail === 'reject', notSlip = SLIP_QR_CH.includes(p.channel) && !info;
+  if (rej && notSlip) fail(NOT_SLIP);
   const ref = info?.ref || '';
-  const dup = db.bookings.find(x => x !== b && x.slip && ((ref && slipRefOf(x) === ref) || (qr && x.slipQr === qr) || (hash && x.slipHash === hash)));
-  if (dup) fail(`สลิปนี้เคยถูกใช้แล้วกับการจอง ${dup.code} — กรุณาแนบสลิปของการโอนครั้งนี้ (หากเข้าใจผิด กรุณาติดต่อเจ้าหน้าที่)`);
-  return { b, ch, qr, hash, info, ref };
+  const dup = db.bookings.find(x => x !== b && x.slip && ((ref && slipRefOf(x) === ref) || (qr && x.slipQr === qr) || (hash && x.slipHash === hash))) || null;
+  if (dup && rej) fail(`สลิปนี้เคยถูกใช้แล้วกับการจอง ${dup.code} — กรุณาแนบสลิปของการโอนครั้งนี้ (หากเข้าใจผิด กรุณาติดต่อเจ้าหน้าที่)`);
+  return { b, ch, qr, hash, info, ref, dup, notSlip, rej };
 }
+const SLIP_CUST = ['slip_not_found', 'invalid_payload', 'slip_pending']; // ผลตรวจธนาคารที่แจ้งลูกค้าได้ (ที่เหลือเป็นปัญหาฝั่งระบบ เช่น คีย์/โควตา)
 const PUBLIC_CH = { bank: ['on', 'mode', 'bankName', 'accountName', 'accountNo'], promptpay: ['on', 'mode', 'id', 'name'], paypal: ['on', 'mode', 'email', 'me', 'passFee', 'feePct', 'feeFixed'], alipay: ['on', 'mode', 'accountId', 'name', 'image'], truemoney: ['on', 'mode', 'phone', 'name', 'image'] };
 export function publicState(db) {
   const s = db.settings, ch = {};
   for (const [k, f] of Object.entries(PUBLIC_CH)) { if (s.channels[k]?.on) { ch[k] = {}; f.forEach(x => ch[k][x] = s.channels[k][x]) } else ch[k] = { on: false } }
   return {
-    settings: { groupFee: s.groupFee, entryRates: s.entryRates, maxGroup: s.maxGroup, payDeadlineMin: s.payDeadlineMin, slotStart: s.slotStart, slotEnd: s.slotEnd, slotStep: s.slotStep, rules: s.rules || '', receipt: s.receipt || {}, slipStrict: s.slipStrict !== false, vehicleFee: +(s.vehicleFee ?? 30), motoFee: +(s.motoFee ?? 20), extraGuideFee: +(s.extraGuideFee ?? s.split?.guide ?? 700), maxGuides: maxGuidesOf(s), bookAheadDays: s.bookAheadDays, minLead: s.minLead, seasons: (s.seasons || []).filter(x => x.active), channels: ch },
+    settings: { groupFee: s.groupFee, entryRates: s.entryRates, maxGroup: s.maxGroup, payDeadlineMin: s.payDeadlineMin, slotStart: s.slotStart, slotEnd: s.slotEnd, slotStep: s.slotStep, rules: s.rules || '', receipt: s.receipt || {}, slipFail: s.slipFail === 'reject' ? 'reject' : 'review', slipStrict: s.slipFail === 'reject', vehicleFee: +(s.vehicleFee ?? 30), motoFee: +(s.motoFee ?? 20), extraGuideFee: +(s.extraGuideFee ?? s.split?.guide ?? 700), maxGuides: maxGuidesOf(s), bookAheadDays: s.bookAheadDays, minLead: s.minLead, seasons: (s.seasons || []).filter(x => x.active), channels: ch },
     site: db.site, guideCount: activeGuides(db).length, today: today(),
   };
 }
 export function bookingView(b) {
   if (!b) return null;
   const k = ['id', 'code', 'date', 'time', 'people', 'pax', 'groupFee', 'entryTotal', 'entryRates', 'paidConfirmedAt', 'vehicles', 'vehicleFee', 'motos', 'motoFee', 'vehicleTotal', 'guidesNeeded', 'extraGuideFee', 'extraGuideTotal', 'total', 'status', 'expiresAt', 'payChannel', 'paidAmount', 'payFee', 'cancelReason', 'expired', 'name', 'createdAt'];
-  const o = {}; k.forEach(x => o[x] = b[x]); o.slip = !!b.slip; if (b.refund) o.refund = { amt: b.refund.amt, st: b.refund.st, date: b.refund.date || null }; o.phone = b.phone.replace(/^(\d{3})\d+(\d{3})$/, '$1xxxx$2'); if (b.email) o.email = b.email.replace(/^(.{2})[^@]*(@.*)$/, '$1***$2'); return o;
+  const o = {}; k.forEach(x => o[x] = b[x]); o.slip = !!b.slip; if (b.status === 'pending' && b.slip && b.slipIssue?.length) { const c = b.slipIssue.map(x => x.c).filter(Boolean); if (c.length) o.slipIssue = c } if (b.refund) o.refund = { amt: b.refund.amt, st: b.refund.st, date: b.refund.date || null }; o.phone = b.phone.replace(/^(\d{3})\d+(\d{3})$/, '$1xxxx$2'); if (b.email) o.email = b.email.replace(/^(.{2})[^@]*(@.*)$/, '$1***$2'); return o;
 }
 const safeUser = u => ({ id: u.id, no: u.no || null, username: u.username, name: u.name, email: u.email || '', phone: u.phone || '', role: u.role, guideId: u.guideId || null, active: u.active, line: !!u.lineUserId, lineEv: u.lineEv || null });
 export function adminState(db, actor) {
@@ -514,28 +517,40 @@ export const publicActions = {
     if (!b) fail('ไม่พบการจอง ตรวจสอบรหัสและเบอร์โทร');
     return { booking: bookingView(b) };
   },
-  slipCheck(db, p) { slipValidate(db, p); return { ok: true } }, // ตรวจก่อนอัปโหลด (เรียกจาก worker เท่านั้น)
+  slipCheck(db, p) { const r = slipValidate(db, p); return { ok: true, skipVerify: !!(r.dup || r.notSlip) } }, // สลิปซ้ำ/ไม่ใช่สลิป → ไม่ต้องเสียโควตาตรวจกับธนาคาร // ตรวจก่อนอัปโหลด (เรียกจาก worker เท่านั้น)
   slip(db, p) { // p: {code, phone, channel, url, qr, hash, verify} — url ได้จากการอัปโหลดเข้า R2 แล้ว
-    const { b, ch, qr, hash, info, ref } = slipValidate(db, p);
-    const v0 = p.verify || null, need0 = p.channel === 'paypal' ? paypalCharge(db, b.total).charge : b.total;
-    if (v0?.ok && +v0.amount > 0 && +v0.amount < need0) fail(`ยอดเงินในสลิป ${baht(v0.amount)} ไม่ตรงกับยอดที่ต้องชำระ ${baht(need0)} — กรุณาแนบสลิปที่ถูกต้อง หรือติดต่อเจ้าหน้าที่`);
+    const { b, ch, qr, hash, info, ref, dup, notSlip, rej } = slipValidate(db, p);
+    const v = p.verify || null, need0 = p.channel === 'paypal' ? paypalCharge(db, b.total).charge : b.total;
+    if (rej && v?.ok && +v.amount > 0 && +v.amount < need0) fail(`ยอดเงินในสลิป ${baht(v.amount)} ไม่ตรงกับยอดที่ต้องชำระ ${baht(need0)} — กรุณาแนบสลิปที่ถูกต้อง หรือติดต่อเจ้าหน้าที่`);
     b.slip = p.url; b.payChannel = p.channel; b.slipQr = qr || null; b.slipHash = hash || null; b.slipAt = nowISO(); b.slipRef = ref || null; b.slipBank = info ? (BANKS[info.bank] || info.bank) : null;
     if (p.channel === 'paypal') { const x = paypalCharge(db, b.total); b.paidAmount = x.charge; b.payFee = x.fee } else { b.paidAmount = b.total; b.payFee = 0 }
-    db.$actor = { id: '-', name: 'ลูกค้า (' + b.name + ')', role: 'public' };
-    log(db, 'slip', `แนบหลักฐานการชำระ ${b.code} ผ่าน ${p.channel}${info ? ` (QR สลิปถูกต้อง · ${b.slipBank || '-'} · ref ${ref})` : qr ? ' (QR ไม่ใช่สลิปธนาคาร — ตรวจด้วยตา)' : ' (ไม่มี QR สลิป — ตรวจด้วยตา)'}`);
-    // ออโต้: ตรวจสลิปกับผู้ให้บริการ (SlipOK) ผ่าน → ยืนยันทันที / ไม่ผ่านหรือยังไม่เชื่อม → รอเจ้าหน้าที่
-    const v = p.verify || null, need = b.paidAmount || b.total;
+    // ผลตรวจ: ผ่านทุกข้อ + ช่องทางออโต้ → ยืนยันทันที / ไม่ผ่านข้อใด → รับสลิปไว้ สถานะ "รอตรวจสลิป" พร้อมเหตุผล (b.slipIssue) ให้เจ้าหน้าที่ตรวจ
+    const need = b.paidAmount || b.total;
     const tOld = v?.ok && v.time && Date.parse(v.time) < Date.parse(b.createdAt) - 10 * 60e3, rOk = v?.ok ? recvMatch(db, v.recv) : null;
     b.slipVerify = v ? { ok: !!v.ok, provider: String(v.provider || 'SlipOK').slice(0, 20), amount: +v.amount || 0, ref: String(v.ref || '').slice(0, 80), msg: String(v.msg || '').slice(0, 200), at: nowISO(), time: v.time || null, recvOk: rOk, recv: (v.recv || []).filter(Boolean).join(' / ').slice(0, 80), recvName: String(v.recvName || '').slice(0, 80), old: !!tOld, dup: !!v.dup, notFound: !!v.notFound } : null;
-    if (ch.mode === 'auto' && v?.ok && !v.dup && +v.amount >= need && rOk !== false && !tOld) {
+    b.slipDup = dup ? dup.code : null;
+    const I = [], add = (k, t, c) => I.push({ k, t, c: c || '' });
+    if (dup) add('dup', `สลิปซ้ำกับการจอง ${dup.code}${dup.status === 'paid' ? ' (ชำระแล้ว)' : ''}`, 'สลิปนี้เคยถูกใช้กับการจองอื่นแล้ว');
+    if (notSlip) qr ? add('notslip', 'QR ในรูปไม่ใช่ QR สลิปธนาคาร', 'รูปที่แนบไม่ใช่สลิปโอนเงินจากแอปธนาคาร') : add('noqr', 'อ่าน QR บนสลิปไม่ได้', 'ระบบอ่าน QR บนสลิปไม่ได้');
+    if (v && !v.ok) { const bk = v.notFound || SLIP_CUST.includes(v.code); add('bank', `${bk ? 'ตรวจกับธนาคารไม่ผ่าน' : 'ตรวจอัตโนมัติไม่ได้'}: ${b.slipVerify.msg}`, bk ? b.slipVerify.msg : '') }
+    if (v?.ok) {
+      if (+v.amount < need) add('short', `ยอดในสลิป ${baht(v.amount)} ไม่ครบ ${baht(need)}`, `ยอดเงินในสลิป ${baht(v.amount)} ไม่ครบตามยอดที่ต้องชำระ ${baht(need)}`);
+      if (rOk === false) add('recv', 'บัญชีผู้รับในสลิปไม่ตรงกับบัญชีของเรา', 'บัญชีผู้รับเงินในสลิปไม่ตรงกับบัญชีของเรา');
+      if (tOld) add('old', 'สลิปโอนก่อนเวลาจอง (อาจเป็นสลิปเก่า)', 'สลิปโอนก่อนเวลาที่ทำการจอง');
+      if (v.dup) add('vdup', `${b.slipVerify.provider} แจ้งว่าสลิปนี้เคยถูกตรวจแล้ว (อาจใช้ซ้ำกับที่อื่น)`, 'สลิปนี้เคยถูกใช้ที่อื่นแล้ว');
+    }
+    b.slipIssue = I.length ? I : null;
+    db.$actor = { id: '-', name: 'ลูกค้า (' + b.name + ')', role: 'public' };
+    log(db, 'slip', `แนบหลักฐานการชำระ ${b.code} ผ่าน ${p.channel}${info ? ` (QR สลิปถูกต้อง · ${b.slipBank || '-'} · ref ${ref})` : qr ? ' (QR ไม่ใช่สลิปธนาคาร — ตรวจด้วยตา)' : ' (ไม่มี QR สลิป — ตรวจด้วยตา)'}${I.length ? ` · ⚠ ตรวจไม่ผ่าน: ${I.map(x => x.t).join(' · ')}` : ''}`);
+    if (ch.mode === 'auto' && v?.ok && !I.length) {
       db.$actor = { id: 'auto', name: 'ระบบอัตโนมัติ (ตรวจสลิป)', role: 'system' };
       confirmPayment(db, b, 'ยืนยันอัตโนมัติ (สลิปผ่านการตรวจ)');
       return { booking: bookingView(b), verified: true };
     }
     notifyCustomer(db, b, 'slip');
-    const why = v && !v.ok ? b.slipVerify.msg : v?.ok && +v.amount < need ? `ยอดในสลิป ${baht(v.amount)} ไม่ครบ` : rOk === false ? 'บัญชีผู้รับไม่ตรง' : tOld ? 'สลิปโอนก่อนเวลาจอง' : v?.dup ? 'ผู้ตรวจแจ้งว่าสลิปเคยถูกตรวจแล้ว' : ch.mode !== 'auto' ? 'ช่องทางนี้ตั้งให้เจ้าหน้าที่ตรวจเอง' : !v ? 'ตรวจอัตโนมัติไม่ได้' : '';
+    const why = I.length ? I.map(x => x.t).join(' · ') : ch.mode !== 'auto' ? 'ช่องทางนี้ตั้งให้เจ้าหน้าที่ตรวจเอง' : !v ? 'ตรวจอัตโนมัติไม่ได้' : '';
     notifyStaffLine(db, 'slipwait', `${b.code} · ${baht(b.paidAmount || b.total)} ผ่าน ${CH_LAB[p.channel] || p.channel}\n${b.name} · ${b.people} คน · เดิน ${fmtDateS(b.date)} ${b.time} น.${why ? `\n⚠ ${why}` : ''}\nกรุณาตรวจสลิปแล้วกด “ยืนยันรับเงิน”`, b.id);
-    return { booking: bookingView(b), verified: false, verifyMsg: v && !v.ok ? b.slipVerify.msg : '' };
+    return { booking: bookingView(b), verified: false, verifyMsg: v && !v.ok ? b.slipVerify.msg : '', issues: I.map(x => x.c).filter(Boolean) };
   },
 };
 
@@ -992,8 +1007,8 @@ ${SITE_URL}/#admin-today`;
     const chk = { bank: x => !!(x.accountNo && x.accountName) || 'ใส่ชื่อบัญชีและเลขที่บัญชี', promptpay: x => [10, 13, 15].includes(x.id.length) || 'หมายเลขพร้อมเพย์ต้องเป็น 10 หรือ 13 หลัก', paypal: x => !!(x.email || x.me) || 'ใส่อีเมลหรือชื่อ PayPal.Me', alipay: x => !!(x.image || x.accountId) || 'ใส่ Alipay ID หรืออัปโหลด QR', truemoney: x => !!(x.phone || x.image) || 'ใส่เบอร์หรืออัปโหลด QR' };
     const names = { bank: 'บัญชีธนาคาร', promptpay: 'พร้อมเพย์', paypal: 'PayPal', alipay: 'Alipay', truemoney: 'TrueMoney' };
     for (const k in nc) if (nc[k].on) { const r = chk[k](nc[k]); if (r !== true) fail(`${names[k]}: ${r}`) }
-    if ('slipStrict' in p) db.settings.slipStrict = !!p.slipStrict;
-    db.settings.channels = nc; log(db, 'settings', `ปรับช่องทางรับชำระเงิน: ${Object.keys(nc).filter(k => nc[k].on).map(k => `${names[k]} (${nc[k].mode === 'auto' ? 'ออโต้' : 'แมนนวล'})`).join(', ')}`);
+    if ('slipFail' in p) db.settings.slipFail = p.slipFail === 'reject' ? 'reject' : 'review';
+    db.settings.channels = nc; log(db, 'settings', `ปรับช่องทางรับชำระเงิน: ${Object.keys(nc).filter(k => nc[k].on).map(k => `${names[k]} (${nc[k].mode === 'auto' ? 'ออโต้' : 'แมนนวล'})`).join(', ')} · สลิปตรวจไม่ผ่าน: ${db.settings.slipFail === 'reject' ? 'ปฏิเสธ ให้ลูกค้าแนบใหม่' : 'รับไว้ สถานะรอตรวจสลิป'}`);
     return { msg: Object.values(nc).some(x => x.on) ? 'บันทึกช่องทางรับชำระเงินแล้ว' : 'บันทึกแล้ว — แต่ยังไม่ได้ติ๊ก "เปิดให้ลูกค้าใช้" ลูกค้าจะยังชำระเงินไม่ได้' };
   },
   /* ----- เนื้อหาเว็บไซต์ ----- */
