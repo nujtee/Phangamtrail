@@ -65,7 +65,7 @@ export function seedState() {
   return {
     settings: {
       groupFee: 1100, entryRates: { ta: 30, tc: 30, fa: 30, fc: 30 }, maxGroup: 6, payDeadlineMin: 30,
-      maxPeoplePerDay: 0, maxGroupsPerSlot: 0, maxGroupsPerGuideDay: 1, minLead: { v: 12, u: 'h' }, seasons: [],
+      maxPeoplePerDay: 0, maxGroupsPerSlot: 0, maxGroupsPerGuideDay: 1, minLead: { v: 12, u: 'h' }, seasons: [], promos: [],
       slotStart: '06:00', slotEnd: '12:00', slotStep: 15, slotV2: true, tripHours: 3, bookAheadDays: 60, rules: '', vehicleFee: 30, motoFee: 20, lineLinkBy: 'both', lineOa: '',
       split: { guide: 700, village: 100, park: 300 }, extraGuideFee: 700, villageAcct: { bankName: '', accountName: '', accountNo: '' },
       channels: {
@@ -100,7 +100,7 @@ const gName = (db, id) => { const g = gObj(db, id); return g ? `${g.firstName} $
 export const MAX_GUIDES = 2;
 export const maxGuidesOf = s => s?.bigGroup ? MAX_GUIDES : 1;
 export const guidesFor = (s, people) => Math.min(maxGuidesOf(s), Math.max(1, Math.ceil((+people || 1) / Math.max(1, +s.maxGroup || 6))));
-const needG = b => Math.max(1, +b.guidesNeeded || 1);
+const needG = b => b.promo ? 0 : Math.max(1, +b.guidesNeeded || 1); // การจองโปรโมชั่นเดินฟรี = ไม่ใช้ไกด์
 const gIds = b => [b.guideId, b.guide2Id].filter(Boolean);
 const hasGuide = (b, gid) => !!gid && (b.guideId === gid || b.guide2Id === gid);
 const missingG = b => Math.max(0, needG(b) - gIds(b).length);
@@ -153,6 +153,10 @@ function seasonCovers(x, date) {
   const m = +date.slice(5, 7), f = +x.from, t = +x.to; return f <= t ? (m >= f && m <= t) : (m >= f || m <= t);
 }
 const closedSeason = (db, date) => (db.settings.seasons || []).find(x => x.active && seasonCovers(x, date));
+/* โปรโมชั่นเดินขึ้นฟรี (settings.promos): วันที่ถึงวันที่ · ฟรีทั้งหมด (ยอด ฿0 ยืนยันทันที ไม่ต้องแนบสลิป) · ไม่จับคู่ไกด์ ไม่กระทบคิวไกด์
+   · จำกัดจำนวนคนต่อวัน (cap, 0 = ไม่จำกัด) · กลุ่มละไม่เกิน maxGroup คน · วันนั้นจองแบบมีไกด์ไม่ได้ · ช่วงปิดรับจองมีผลก่อนโปรโมชั่น */
+export const promoOn = (db, date) => (db.settings.promos || []).find(x => x.active && date >= x.from && date <= x.to) || null;
+const dayPeople = (db, date) => db.bookings.filter(b => b.status !== 'cancelled' && b.trip !== 'paidcancel' && b.date === date).reduce((a, b) => a + (+b.people || 0), 0);
 const seasonText = x => x.kind === 'date' ? `${fmtDate(x.from)} – ${fmtDate(x.to)}` : `${TH_MON[x.from - 1]} – ${TH_MON[x.to - 1]} ของทุกปี`;
 
 /* ===== ความจุต่อรอบ ===== */
@@ -173,6 +177,12 @@ export function availability(db, date, people) {
   const cs = closedSeason(db, date);
   if (cs) return { date, closed: { name: cs.name, text: seasonText(cs) }, slots: [] };
   if (date > addDays(today(), db.settings.bookAheadDays)) return { date, tooFar: true, slots: [] };
+  const pr = promoOn(db, date);
+  if (pr) { // วันโปรโมชั่น: ไม่ใช้ไกด์ จำกัดเฉพาะจำนวนคนต่อวัน
+    const cap = +pr.cap || 0, left = cap > 0 ? cap - dayPeople(db, date) : null, n = Math.max(1, +people || 1), ok = left == null || left >= n;
+    return { date, guides: 0, promo: { name: pr.name, note: pr.note || '', cap, left: left == null ? null : Math.max(0, left) },
+      slots: slotList(db).map(t => !slotOpen(db, date, t) ? { t, free: 0, reason: 'lead' } : { t, free: ok ? (left == null ? 99 : Math.floor(left / n)) : 0, reason: ok ? '' : left > 0 ? `เหลือ ${left} ที่` : 'เต็มวัน' }) };
+  }
   if (!dayGuides(db, date).length) return { date, noGuide: true, slots: [] };
   const gn = guidesFor(db.settings, people);
   return {
@@ -230,6 +240,7 @@ function notifyCustomer(db, b, kind) {
     slip: ['ได้รับสลิปแล้ว — รอเจ้าหน้าที่ตรวจสอบ', `เรียน คุณ${b.name}\n\nเราได้รับหลักฐานการชำระเงินของการจอง ${b.code} แล้ว เจ้าหน้าที่จะตรวจสอบและแจ้งผลทางอีเมลนี้อีกครั้ง\n\n${det}`],
     refund_ok: ['ยกเลิกการจอง — อยู่ระหว่างคืนเงิน', `เรียน คุณ${b.name}\n\nการจอง ${b.code} ถูกยกเลิกแล้ว และอยู่ระหว่างโอนคืนเงินจำนวน ${baht(b.refund?.amt)}\nเหตุผล: ${b.refund?.reason || '-'}\nโอนคืนเข้า: ${b.refund?.to || '-'}\n\nเจ้าหน้าที่จะแจ้งทางอีเมลนี้อีกครั้งเมื่อโอนคืนเรียบร้อย\n\n${det}`],
     refunded: ['คืนเงินเรียบร้อยแล้ว ✅', `เรียน คุณ${b.name}\n\nเราโอนคืนเงินจำนวน ${baht(b.refund?.amt)} สำหรับการจอง ${b.code} เรียบร้อยแล้ว\nโอนเข้า: ${b.refund?.to || '-'}\nวันที่โอน: ${b.refund?.date ? fmtDate(b.refund.date) : '-'}${b.refund?.ref ? `\nเลขอ้างอิง: ${b.refund.ref}` : ''}\n\nขออภัยในความไม่สะดวก หวังว่าจะได้ต้อนรับในโอกาสหน้า\n\n${det}`],
+    promo: ['ลงทะเบียนเดินขึ้นฟรีสำเร็จ ✅', `เรียน คุณ${b.name}\n\nการจอง ${b.code} ในวันโปรโมชั่น "${b.promo?.name || ''}" ได้รับการยืนยันแล้ว — ไม่มีค่าใช้จ่าย\n\n${det.replace(/\nยอดชำระ: .*$/, '\nค่าใช้จ่าย: ฟรี (โปรโมชั่น)')}\nสถานะ: ยืนยันแล้ว\n\nวันโปรโมชั่นไม่มีไกด์นำทาง กรุณาเดินตามเส้นทาง ดูแลความปลอดภัยของกลุ่ม และปฏิบัติตามกฎระเบียบอย่างเคร่งครัด\nกรุณามาถึงก่อนเวลาออกเดินทาง 15 นาที\nตรวจสอบการจองได้ที่ https://phangamtrail.com (เมนู "ตรวจสอบการจอง")`],
     confirmed: ['การจองเสร็จสมบูรณ์ ✅', `เรียน คุณ${b.name}\n\nการชำระเงินได้รับการยืนยันแล้ว การจองของคุณเสร็จสมบูรณ์\n\n${det}\nสถานะ: ชำระแล้ว — จองสำเร็จ\n\nกรุณามาถึงจุดนัดพบก่อนเวลาออกเดินทาง 15 นาที\nตรวจสอบการจองได้ที่ https://phangamtrail.com (เมนู "ตรวจสอบการจอง")\nชำระแล้วไม่คืนเงินทุกกรณี · ขอเลื่อนวันได้โดยติดต่อเจ้าหน้าที่`],
   }[kind];
   db.$notify.push({ id: uid(), at: nowISO(), guideId: null, custName: b.name, bookingId: b.id, channel: 'email', to: b.email, toLabel: b.email, subject: `[ผาแง่ม] ${T[0]} ${b.code}`, message: T[1], status: 'pending' });
@@ -428,14 +439,14 @@ export function publicState(db) {
   const s = db.settings, ch = {};
   for (const [k, f] of Object.entries(PUBLIC_CH)) { if (s.channels[k]?.on) { ch[k] = {}; f.forEach(x => ch[k][x] = s.channels[k][x]) } else ch[k] = { on: false } }
   return {
-    settings: { groupFee: s.groupFee, entryRates: s.entryRates, maxGroup: s.maxGroup, payDeadlineMin: s.payDeadlineMin, slotStart: s.slotStart, slotEnd: s.slotEnd, slotStep: s.slotStep, rules: s.rules || '', receipt: s.receipt || {}, slipFail: s.slipFail === 'reject' ? 'reject' : 'review', slipStrict: s.slipFail === 'reject', vehicleFee: +(s.vehicleFee ?? 30), motoFee: +(s.motoFee ?? 20), extraGuideFee: +(s.extraGuideFee ?? s.split?.guide ?? 700), maxGuides: maxGuidesOf(s), bookAheadDays: s.bookAheadDays, minLead: s.minLead, seasons: (s.seasons || []).filter(x => x.active), channels: ch },
+    settings: { groupFee: s.groupFee, entryRates: s.entryRates, maxGroup: s.maxGroup, payDeadlineMin: s.payDeadlineMin, slotStart: s.slotStart, slotEnd: s.slotEnd, slotStep: s.slotStep, rules: s.rules || '', receipt: s.receipt || {}, slipFail: s.slipFail === 'reject' ? 'reject' : 'review', slipStrict: s.slipFail === 'reject', vehicleFee: +(s.vehicleFee ?? 30), motoFee: +(s.motoFee ?? 20), extraGuideFee: +(s.extraGuideFee ?? s.split?.guide ?? 700), maxGuides: maxGuidesOf(s), bookAheadDays: s.bookAheadDays, minLead: s.minLead, seasons: (s.seasons || []).filter(x => x.active), promos: (s.promos || []).filter(x => x.active && x.to >= today()).map(x => ({ id: x.id, name: x.name, from: x.from, to: x.to, cap: +x.cap || 0, note: x.note || '' })), channels: ch },
     site: db.site, guideCount: activeGuides(db).length, today: today(),
   };
 }
 export function bookingView(b) {
   if (!b) return null;
   const k = ['id', 'code', 'date', 'time', 'people', 'pax', 'groupFee', 'entryTotal', 'entryRates', 'paidConfirmedAt', 'vehicles', 'vehicleFee', 'motos', 'motoFee', 'vehicleTotal', 'guidesNeeded', 'extraGuideFee', 'extraGuideTotal', 'total', 'status', 'expiresAt', 'payChannel', 'paidAmount', 'payFee', 'cancelReason', 'expired', 'name', 'createdAt'];
-  const o = {}; k.forEach(x => o[x] = b[x]); o.slip = !!b.slip; if (b.status === 'pending' && b.slip && b.slipIssue?.length) { const c = b.slipIssue.map(x => x.c).filter(Boolean); if (c.length) o.slipIssue = c } if (b.refund) o.refund = { amt: b.refund.amt, st: b.refund.st, date: b.refund.date || null }; o.phone = b.phone.replace(/^(\d{3})\d+(\d{3})$/, '$1xxxx$2'); if (b.email) o.email = b.email.replace(/^(.{2})[^@]*(@.*)$/, '$1***$2'); return o;
+  const o = {}; k.forEach(x => o[x] = b[x]); o.slip = !!b.slip; if (b.promo) o.promo = b.promo.name; if (b.status === 'pending' && b.slip && b.slipIssue?.length) { const c = b.slipIssue.map(x => x.c).filter(Boolean); if (c.length) o.slipIssue = c } if (b.refund) o.refund = { amt: b.refund.amt, st: b.refund.st, date: b.refund.date || null }; o.phone = b.phone.replace(/^(\d{3})\d+(\d{3})$/, '$1xxxx$2'); if (b.email) o.email = b.email.replace(/^(.{2})[^@]*(@.*)$/, '$1***$2'); return o;
 }
 const safeUser = u => ({ id: u.id, no: u.no || null, username: u.username, name: u.name, email: u.email || '', phone: u.phone || '', role: u.role, guideId: u.guideId || null, active: u.active, line: !!u.lineUserId, lineEv: u.lineEv || null });
 export function adminState(db, actor) {
@@ -492,6 +503,8 @@ export const publicActions = {
     if (av.tooFar) fail(`จองล่วงหน้าได้ไม่เกิน ${s.bookAheadDays} วัน`);
     const sl = av.slots.find(x => x.t === p.time);
     if (!sl || sl.reason === 'lead') fail('รอบนี้ต้องจองล่วงหน้ามากกว่านี้ กรุณาเลือกรอบอื่น');
+    if (av.promo && people > +s.maxGroup) fail(`วันโปรโมชั่นจองได้กลุ่มละไม่เกิน ${s.maxGroup} คน — ถ้ามีมากกว่า ${s.maxGroup} คน กรุณาแยกจองเป็นกลุ่มใหม่`);
+    if (av.promo && sl.free <= 0) fail(av.promo.left > 0 ? `วันโปรโมชั่นนี้เหลือที่ว่าง ${av.promo.left} คน — กรุณาลดจำนวนคนหรือเลือกวันอื่น` : 'วันโปรโมชั่นนี้เต็มแล้ว กรุณาเลือกวันอื่น');
     if (sl.free <= 0) fail(/^ไกด์ว่างไม่พอ/.test(sl.reason) ? `รอบนี้มีไกด์ว่างไม่พอสำหรับกลุ่ม ${people} คน (ต้องใช้ไกด์ ${gn} คน) กรุณาเลือกรอบอื่น` : 'รอบนี้เต็มแล้ว กรุณาเลือกรอบอื่น');
     if (db.bookings.filter(b => b.phone === phone && b.status === 'pending').length >= 3) fail('เบอร์นี้มีการจองที่รอชำระอยู่หลายรายการ กรุณาชำระหรือรอให้หมดเวลาก่อน');
     const vehicles = Math.max(0, Math.min(10, Math.floor(+p.vehicles || 0))), vehicleFee = +(s.vehicleFee ?? 30), motos = Math.max(0, Math.min(10, Math.floor(+p.motos || 0))), motoFee = +(s.motoFee ?? 20), vehicleTotal = vehicles * vehicleFee + motos * motoFee; // ค่ารถรวม (รถยนต์ + จักรยานยนต์)
@@ -505,10 +518,16 @@ export const publicActions = {
       status: 'pending', slip: null, paidConfirmedBy: null, paidConfirmedAt: null, guideId: null, trip: 'unassigned', startedAt: null, endedAt: null,
       nonce: nonce || null, payout: { paid: false }, createdAt: created, expiresAt: new Date(Date.parse(created) + (+s.payDeadlineMin || 30) * 60e3).toISOString(),
     };
+    const pr = av.promo ? promoOn(db, p.date) : null;
+    if (pr) Object.assign(b, { // โปรโมชั่นเดินฟรี: ฟรีทั้งหมด ยืนยันทันที ไม่จับคู่ไกด์ (ไม่มี qn → ไม่เข้าคิวไกด์ · ไม่ลงสมุดบัญชี)
+      promo: { id: pr.id, name: pr.name }, groupFee: 0, entryTotal: 0, vehicleFee: 0, motoFee: 0, vehicleTotal: 0, guidesNeeded: 0, extraGuideFee: 0, extraGuideTotal: 0, total: 0,
+      split: Object.fromEntries(Object.keys(s.split || {}).map(k => [k, 0])), status: 'paid', paidAmount: 0, payFee: 0, paidConfirmedBy: 'โปรโมชั่นเดินฟรี', paidConfirmedAt: created, trip: 'free', expiresAt: null,
+    });
     db.bookings.push(b);
     db.$actor = { id: '-', name: 'ลูกค้า (' + name + ')', role: 'public' };
-    notifyStaffLine(db, 'newbook', `${b.code} · เดิน ${fmtDateS(b.date)} ${b.time} น. · ${people} คน · ${baht(b.total)}\n${name} · ${phone}\nสถานะ: รอชำระเงิน (ภายใน ${+s.payDeadlineMin || 30} นาที)`, b.id);
-    log(db, 'booking', `จองใหม่ ${b.code} ${fmtDate(b.date)} ${b.time} · ${people} คน${gn > 1 ? ` (ไกด์ ${gn} คน +${baht(xTotal)})` : ''} · ${baht(b.total)}${same.length ? ` (ยืนยันจองเพิ่ม — เบอร์/อีเมลนี้มีการจองวันเดียวกันอยู่แล้ว ${same.length} รายการ)` : ''}`);
+    if (pr) notifyCustomer(db, b, 'promo');
+    notifyStaffLine(db, 'newbook', `${b.code} · เดิน ${fmtDateS(b.date)} ${b.time} น. · ${people} คน · ${pr ? 'ฟรี' : baht(b.total)}\n${name} · ${phone}\nสถานะ: ${pr ? `ยืนยันแล้ว — 🎉 ${pr.name} (เดินฟรี ไม่มีไกด์)` : `รอชำระเงิน (ภายใน ${+s.payDeadlineMin || 30} นาที)`}`, b.id);
+    log(db, 'booking', `จองใหม่ ${b.code} ${fmtDate(b.date)} ${b.time} · ${people} คน${pr ? ` · 🎉 โปรโมชั่น "${pr.name}" (ฟรี ไม่มีไกด์ ยืนยันทันที)` : `${gn > 1 ? ` (ไกด์ ${gn} คน +${baht(xTotal)})` : ''} · ${baht(b.total)}`}${same.length ? ` (ยืนยันจองเพิ่ม — เบอร์/อีเมลนี้มีการจองวันเดียวกันอยู่แล้ว ${same.length} รายการ)` : ''}`);
     return { booking: bookingView(b) };
   },
   lookup(db, p) {
@@ -581,7 +600,7 @@ const parkDue = b => r2((+b.split?.park || 0) + (b.phold === 'fund' ? 0 : (+b.en
 const parkOpen = b => b.status === 'paid' && isDone(b) && !!b.lk?.done && !b.ppay; // จบงานหลังเปิดใช้สมุด และยังไม่นำส่ง
 const vilDue = b => b.refund ? (b.refund.keep === 'vil' ? r2(b.refund.keepAmt) : 0) : (b.status === 'paid' && isDone(b) ? +b.split?.village || 0 : 0); // ส่วนกลางหมู่บ้านที่ต้องโอน
 function factsOf(b) {
-  const F = {}; if (b.status !== 'paid' && !b.refund) return F;
+  const F = {}; if ((b.status !== 'paid' && !b.refund) || b.promo) return F; // โปรโมชั่นเดินฟรี = ไม่มีเงินเข้า-ออก
   const T = +b.total || 0; F.pay = { bank: T, dep: T };
   if (b.refund) { // ยกเลิกและคืนเงิน: รับล่วงหน้า → ค้างคืนลูกค้า (+ ส่วนที่ไม่คืน → หมู่บ้าน/กองทุน) · โอนคืนแล้ว → ธนาคารลด
     const R = r2(b.refund.amt), K = r2(T - R), kw = b.refund.keep === 'vil' ? 'vil' : 'fund';
@@ -677,9 +696,9 @@ export const adminActions = {
     return { msg: g ? `ยืนยันแล้ว → ไกด์ ${gNames(db, b)}${missingG(b) ? ` (ยังขาดไกด์ ${missingG(b)} คน)` : ''}` : 'ยืนยันแล้ว แต่ยังไม่มีไกด์ว่าง' };
   },
   cancelBooking(db, p) {
-    need(db.$actor, 'cancel'); const b = byId(db, p.id);
-    if (b.status !== 'pending') fail('ยกเลิกได้เฉพาะรายการที่ยังไม่ชำระ (รายการที่ชำระแล้วใช้ “ลูกค้ายกเลิก”)');
-    b.status = 'cancelled'; b.cancelReason = 'ยกเลิกโดยเจ้าหน้าที่'; log(db, 'cancel', `ยกเลิก ${b.code}`); return { msg: 'ยกเลิกแล้ว' };
+    need(db.$actor, 'cancel'); const b = byId(db, p.id), fr = !!b.promo && b.status === 'paid' && b.trip === 'free'; // โปรโมชั่นเดินฟรี ยกเลิกได้ทันที (คืนที่ว่าง)
+    if (b.status !== 'pending' && !fr) fail('ยกเลิกได้เฉพาะรายการที่ยังไม่ชำระ (รายการที่ชำระแล้วใช้ “ลูกค้ายกเลิก”)');
+    b.status = 'cancelled'; b.cancelReason = 'ยกเลิกโดยเจ้าหน้าที่'; log(db, 'cancel', `ยกเลิก ${b.code}${fr ? ` (โปรโมชั่นเดินฟรี "${b.promo.name}")` : ''}`); return { msg: 'ยกเลิกแล้ว' };
   },
   noshow(db, p) {
     const b = byId(db, p.id); if (!(can(db.$actor, 'tripAdmin') || ownTrip(db, b))) need(db.$actor, 'tripAdmin');
@@ -690,7 +709,7 @@ export const adminActions = {
     return { msg: 'บันทึกแล้ว — ส่งค่าไกด์ไปหน้าเบิกจ่าย และย้ายไกด์ไปต่อท้ายคิว' };
   },
   paidcancel(db, p) {
-    need(db.$actor, 'cancel'); const b = byId(db, p.id);
+    need(db.$actor, 'cancel'); const b = byId(db, p.id); if (b.promo) fail('การจองโปรโมชั่นเดินฟรี ใช้ปุ่ม “ยกเลิก”');
     if (b.status !== 'paid' || isLocked({ ...b, manual: false })) fail('รายการนี้ยกเลิกไม่ได้');
     const G = gIds(b).map(id => gObj(db, id)).filter(Boolean); b.trip = 'paidcancel'; b.endedAt = nowISO(); b.closeNote = 'แจ้งโดย ' + db.$actor.name;
     G.forEach(g => { notifyGuide(db, g, b, 'paidcancel'); moveToLast(db, g.id) });
@@ -698,7 +717,8 @@ export const adminActions = {
     return { msg: 'บันทึกการยกเลิกแล้ว' };
   },
   reschedule(db, p) {
-    need(db.$actor, 'cancel'); const b = byId(db, p.id);
+    need(db.$actor, 'cancel'); const b = byId(db, p.id); if (b.promo) fail('การจองโปรโมชั่นเดินฟรีเลื่อนวันไม่ได้ — ยกเลิกแล้วให้ลูกค้าจองใหม่');
+    if (promoOn(db, p.date)) fail('วันที่เลือกเป็นวันโปรโมชั่นเดินฟรี (ไม่มีไกด์) — เลื่อนการจองปกติมาวันนี้ไม่ได้');
     if (b.status !== 'paid' || isLocked({ ...b, manual: false })) fail('เลื่อนวันได้เฉพาะงานที่ชำระแล้วและยังไม่เริ่มเดินทาง');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(p.date || '') || !slotList(db).includes(p.time)) fail('กรุณาเลือกวันและเวลา');
     if (p.date < today()) fail('เลื่อนไปวันที่ผ่านมาแล้วไม่ได้');
@@ -995,6 +1015,25 @@ ${SITE_URL}/#admin-today`;
   },
   seasonToggle(db, p) { need(db.$actor, 'settings'); const x = (db.settings.seasons || []).find(y => y.id === p.id) || fail('ไม่พบ'); x.active = !x.active; log(db, 'settings', `${x.active ? 'เปิดใช้' : 'ปิดใช้'}ช่วงปิดรับจอง "${x.name}"`); return {} },
   seasonDel(db, p) { need(db.$actor, 'settings'); const x = (db.settings.seasons || []).find(y => y.id === p.id) || fail('ไม่พบ'); db.settings.seasons = db.settings.seasons.filter(y => y !== x); log(db, 'settings', `ลบช่วงปิดรับจอง "${x.name}"`); return {} },
+  promoSave(db, p) {
+    need(db.$actor, 'settings'); const name = str(p.name, 100); if (!name) fail('กรุณาใส่ชื่อโปรโมชั่น');
+    const from = String(p.from || ''), to = String(p.to || '') || from;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || to < from) fail('วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่ม');
+    const cap = Math.floor(+p.cap || 0); if (!(cap >= 0 && cap <= 5000)) fail('จำนวนคนต่อวันต้องอยู่ระหว่าง 0–5000 (0 = ไม่จำกัด)');
+    const P = db.settings.promos = db.settings.promos || []; let x = P.find(y => y.id === p.id); const isNew = !x;
+    if (p.active && P.some(y => y !== x && y.active && !(to < y.from || from > y.to))) fail('ช่วงวันที่ซ้อนกับโปรโมชั่นอื่นที่เปิดใช้อยู่');
+    if (isNew) { x = { id: 'p' + uid(), at: nowISO() }; P.push(x) }
+    Object.assign(x, { name, from, to, cap, note: str(p.note, 300), active: !!p.active });
+    const reg = db.bookings.filter(b => !b.promo && b.status !== 'cancelled' && b.trip !== 'paidcancel' && b.date >= from && b.date <= to);
+    log(db, 'settings', `${isNew ? 'เพิ่ม' : 'แก้ไข'}โปรโมชั่นเดินฟรี "${name}" ${fmtDateS(from)}${to !== from ? ' – ' + fmtDateS(to) : ''} · ${cap ? `ไม่เกิน ${cap} คน/วัน` : 'ไม่จำกัดจำนวน'}${x.active ? '' : ' — ไม่ใช้งาน'}`);
+    return { msg: x.active && reg.length ? `บันทึกแล้ว — มีการจองปกติ (มีไกด์) ${reg.length} รายการในช่วงนี้ ยังมีไกด์ตามเดิม` : 'บันทึกแล้ว' };
+  },
+  promoToggle(db, p) {
+    need(db.$actor, 'settings'); const P = db.settings.promos || [], x = P.find(y => y.id === p.id) || fail('ไม่พบ');
+    if (!x.active && P.some(y => y !== x && y.active && !(x.to < y.from || x.from > y.to))) fail('ช่วงวันที่ซ้อนกับโปรโมชั่นอื่นที่เปิดใช้อยู่');
+    x.active = !x.active; log(db, 'settings', `${x.active ? 'เปิดใช้' : 'ปิดใช้'}โปรโมชั่นเดินฟรี "${x.name}"`); return {};
+  },
+  promoDel(db, p) { need(db.$actor, 'settings'); const x = (db.settings.promos || []).find(y => y.id === p.id) || fail('ไม่พบ'); db.settings.promos = db.settings.promos.filter(y => y !== x); log(db, 'settings', `ลบโปรโมชั่นเดินฟรี "${x.name}" (การจองที่ลงทะเบียนแล้วยังอยู่)`); return {} },
   paymentsSave(db, p) {
     need(db.$actor, 'payments'); const c = db.settings.channels, g = (k, n) => str(p[k + '_' + n]), md = k => p[k + '_mode'] === 'auto' ? 'auto' : 'manual', img = (k) => (p[k + '_image'] !== undefined ? str(p[k + '_image'], 300) : c[k].image);
     const nc = {
@@ -1139,7 +1178,7 @@ ${SITE_URL}/#admin-today`;
   },
   /* ----- คืนเงินลูกค้า: ผู้ดูแลกำหนดยอดคืนเองทุกครั้ง → รอโอนคืน → การเงินโอนแล้วแนบสลิป ----- */
   refundApprove(db, p) {
-    need(db.$actor, 'refundApprove'); const b = byId(db, p.id);
+    need(db.$actor, 'refundApprove'); const b = byId(db, p.id); if (b.promo) fail('การจองโปรโมชั่นเดินฟรีไม่มียอดให้คืน — ใช้ปุ่ม “ยกเลิก”');
     if (b.status !== 'paid' || b.trip === 'started' || isDone(b)) fail('คืนเงินได้เฉพาะการจองที่ชำระแล้วและยังไม่เริ่มเดินทาง');
     const T = +b.total || 0, amt = r2(String(p.amt ?? '').replace(/,/g, ''));
     if (!(amt > 0) || amt > T) fail(`ยอดคืนต้องมากกว่า 0 และไม่เกินยอดชำระ ${baht(T)}`);

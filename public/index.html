@@ -238,6 +238,7 @@ body.mob .savebar{bottom:calc(76px + env(safe-area-inset-bottom))}
 .lchs{display:flex;flex-wrap:wrap;gap:4px}.lch{font-size:12px;padding:2px 8px;border-radius:999px;white-space:nowrap;border:1px solid var(--line)}.lch.up{background:#eef7f0;color:#1d6b3a;border-color:#cfe6d6}.lch.dn{background:#fff5f3;color:#a3362a;border-color:#f3d3cd}
 tr.lrv td{opacity:.55}tr.lrv .ldesc{text-decoration:line-through}.ldesc{min-width:190px}.lact{white-space:nowrap}.lact .btn{margin:2px 0 2px 4px}
 .rcpt{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:#fff}.todo{display:flex;flex-direction:column;gap:8px}.todo a{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:inherit;background:#fff}.todo a:hover{border-color:var(--g2)}
+.promobox{background:#fff4d6;border:1px solid #f0c36d;color:#6d4a0c;border-radius:12px;padding:10px 12px;margin-bottom:10px}.promochips{margin:-2px 0 12px;font-size:14px;color:#6d4a0c}.promochips .chip{border:1px solid #f0c36d;background:#fff8e6;color:#6d4a0c;border-radius:999px;padding:5px 11px;margin:3px 2px;font:inherit;font-size:13px;cursor:pointer}
 </style>
 </head>
 <body>
@@ -358,7 +359,7 @@ const sTag=g=>g.reserve?'S'+(g.rOrder||'?'):String(g.priority);
 const leftTxt=iso=>{const m=Math.max(0,Math.round((new Date(iso)-Date.now())/60000));return m>=60?`${Math.floor(m/60)} ชม. ${m%60} นาที`:`${m} นาที`};
 const hhmmIso=iso=>new Date(new Date(iso).getTime()+7*36e5).toISOString().slice(11,16);
 const needRes=b=>b.status==='paid'&&b.qn!=null&&!isDone(b)&&b.trip!=='started'&&missingG(b)>0&&b.date>=today();
-const needG=b=>Math.max(1,+b.guidesNeeded||1),gIds=b=>[b.guideId,b.guide2Id].filter(Boolean),hasGuide=(b,gid)=>!!gid&&(b.guideId===gid||b.guide2Id===gid),missingG=b=>Math.max(0,needG(b)-gIds(b).length);
+const needG=b=>b.promo?0:Math.max(1,+b.guidesNeeded||1),gIds=b=>[b.guideId,b.guide2Id].filter(Boolean),hasGuide=(b,gid)=>!!gid&&(b.guideId===gid||b.guide2Id===gid),missingG=b=>Math.max(0,needG(b)-gIds(b).length);
 const gNames=(db,b)=>gIds(b).map(id=>gName(db,id)).join(' + ')||'-';
 const guidesFor=n=>{const s=PUB?.settings||{};return Math.min(+s.maxGuides||1,Math.max(1,Math.ceil((+n||1)/Math.max(1,+s.maxGroup||6))))};
 const gTotal=b=>(+b.split.guide||0)+(+b.split.guide2||0);
@@ -380,10 +381,10 @@ const byId=id=>DB.bookings.find(b=>b.id===id);
 
 /* ========== badges ========== */
 const ST={pending:['รอชำระเงิน','b-warn'],paid:['ชำระแล้ว','b-ok'],cancelled:['ยกเลิก','b-red']};
-const TR={noshow:['ลูกค้าไม่มา','b-gray'],paidcancel:['ลูกค้ายกเลิก (ไม่คืนเงิน)','b-gray'],unassigned:['รอมอบหมาย','b-red'],assigned:['มอบหมายแล้ว','b-blue'],started:['กำลังเดินทาง','b-warn'],completed:['สิ้นสุดการเดินทาง','b-ok']};
+const TR={free:['เดินเอง (ไม่มีไกด์)','b-gray'],noshow:['ลูกค้าไม่มา','b-gray'],paidcancel:['ลูกค้ายกเลิก (ไม่คืนเงิน)','b-gray'],unassigned:['รอมอบหมาย','b-red'],assigned:['มอบหมายแล้ว','b-blue'],started:['กำลังเดินทาง','b-warn'],completed:['สิ้นสุดการเดินทาง','b-ok']};
 const badge=([t,c])=>`<span class="badge ${c}">${t}</span>`;
 const isExp=b=>b.status==='cancelled'&&(b.expired||b.cancelReason==='หมดเวลาชำระเงิน');
-const stB=b=>badge(isExp(b)?['หมดเวลาชำระเงิน','b-gray']:b.status==='pending'&&b.slip?['รอตรวจสลิป','b-blue']:ST[b.status]);
+const stB=b=>badge(b.promo&&b.status==='paid'?['🎉 ฟรี · โปรโมชั่น','b-ok']:isExp(b)?['หมดเวลาชำระเงิน','b-gray']:b.status==='pending'&&b.slip?['รอตรวจสลิป','b-blue']:ST[b.status]);
 const trB=b=>b.status==='cancelled'?badge(['-','b-gray']):b.status==='pending'?badge(['รอชำระเงิน','b-gray']):badge(TR[b.trip]);
 
 /* ========== modal ========== */
@@ -442,6 +443,7 @@ function renderBook(){
    <h2>1. เลือกวันและเวลา</h2>
    <div class="field" style="max-width:260px"><label>วันที่เดินป่า</label><input type="date" name="date" value="${bf.date}" min="${ymd(earliestBooking())}" max="${addDays(today(),s.bookAheadDays)}" data-bf="date"></div>
    <p class="sm mut" style="margin-top:-6px">${leadText()?`ต้องจองล่วงหน้าอย่างน้อย <b>${leadText()}</b> · `:''}จองล่วงหน้าได้ไม่เกิน ${s.bookAheadDays} วัน${(s.seasons||[]).filter(x=>x.active).length?`<br>ช่วงปิดรับจอง: ${(s.seasons||[]).filter(x=>x.active).map(x=>`${esc(x.name)} (${seasonText(x)})`).join(' · ')}`:''}</p>
+   ${promoChips()}
    <label>เวลาออกเดินทาง</label><div id="slots">${slotsHTML()}</div>
    <h2 style="margin-top:22px">2. จำนวนผู้เดินป่า</h2>
    <p class="mut sm" style="margin-top:-6px">${bigG()?`ไกด์ 1 คนดูแลได้ไม่เกิน ${s.maxGroup} คน · ${+s.maxGroup+1}–${maxPpl()} คน ใช้ไกด์ 2 คน (ค่าไกด์เพิ่ม ${baht(xgFee())}) · รวมไม่เกิน ${maxPpl()} คนต่อกลุ่ม`:`จองได้กลุ่มละไม่เกิน <b>${s.maxGroup} คน</b> (ไกด์ 1 คน) · ถ้ามีมากกว่า ${s.maxGroup} คน กรุณาแยกจองเป็นกลุ่มใหม่`}</p>
@@ -461,8 +463,8 @@ function renderBook(){
    ${(PUB.settings.rules||'').trim()?`<h3>4. กฎระเบียบการเดินป่า</h3><div class="rules">${esc(PUB.settings.rules)}</div>
    <label class="rulesok"><input type="checkbox" id="acceptRules" style="width:auto" ${bf.acceptRules?'checked':''}> ข้าพเจ้าและผู้ร่วมเดินทางได้อ่านและยอมรับกฎระเบียบข้างต้น *</label>`:''}
    <div class="price" id="price">${priceHTML()}</div>
-   <p class="sm" style="background:var(--warnbg);color:#6d4a0c;border-radius:10px;padding:9px 12px;margin:12px 0 0">${POLICY()}</p>
-   <div style="margin-top:14px"><button class="btn lg" type="submit">ยืนยันการจอง และไปหน้าชำระเงิน</button></div>
+   <p class="sm" style="background:var(--warnbg);color:#6d4a0c;border-radius:10px;padding:9px 12px;margin:12px 0 0" id="bkpol">${bkPolicy()}</p>
+   <div style="margin-top:14px"><button class="btn lg" type="submit" id="bkbtn">${bkBtnText()}</button></div>
   </form>`;
 }
 /* ===== จองล่วงหน้า & ฤดูกาล ===== */
@@ -474,6 +476,29 @@ function earliestBooking(){const l=PUB.settings.minLead||{v:0,u:'h'},d=new Date(
 const slotOpen=(date,time)=>new Date(`${date}T${time}:00`)>=earliestBooking();
 function seasonCovers(x,date){if(x.kind==='date')return date>=x.from&&date<=x.to;
   const m=+date.slice(5,7),f=+x.from,t=+x.to;return f<=t?(m>=f&&m<=t):(m>=f||m<=t)}
+/* ===== โปรโมชั่นเดินขึ้นฟรี: ฟรีทั้งหมด · ยืนยันทันที · ไม่มีไกด์ ===== */
+const promoOf=date=>(PUB.settings.promos||[]).find(x=>date&&date>=x.from&&date<=x.to)||null;
+const promoRange=x=>x.from===x.to?fmtDate(x.from):`${fmtDateS(x.from)} – ${fmtDateS(x.to)}`;
+const PROMO_POL='วันโปรโมชั่นไม่ต้องชำระเงิน · เลื่อนวันไม่ได้ · หากไม่สะดวกมา กรุณาแจ้งเจ้าหน้าที่เพื่อคืนที่ให้ผู้อื่น',bkPolicy=()=>promoOf(bf.date)?PROMO_POL:POLICY();
+const bkBtnText=()=>promoOf(bf.date)?'ยืนยันการจอง (ฟรี — ไม่ต้องชำระเงิน)':'ยืนยันการจอง และไปหน้าชำระเงิน';
+function promoBanner(p){return `<div class="promobox" role="status">🎉 <b>${esc(p.name)}</b> — เดินขึ้นฟรี ไม่มีค่าใช้จ่าย<div class="sm" style="margin-top:2px"><b>วันนี้ไม่มีไกด์นำทาง</b> · กลุ่มละไม่เกิน ${PUB.settings.maxGroup} คน${p.cap?` · เหลือ <b>${p.left}</b> จาก ${p.cap} ที่`:''}${p.note?`<br>${esc(p.note)}`:''}</div></div>`}
+function promoChips(){const L=(PUB.settings.promos||[]).filter(x=>x.to>=today());if(!L.length)return '';
+  return `<div class="promochips">🎉 วันเดินขึ้นฟรี (ไม่มีไกด์): ${L.map(x=>`<button type="button" class="chip" data-act="pickpromo" data-d="${x.from}">${esc(x.name)} · ${promoRange(x)}</button>`).join(' ')}</div>`}
+function promoPriceHTML(p){const s=PUB.settings,full=+s.groupFee+entryOf(bf.pax,s.entryRates)+(bf.vehicles||0)*(+(s.vehicleFee??30))+(bf.motos||0)*(+(s.motoFee??20));
+  return `<div class="l"><span>🎉 ${esc(p.name)}</span><span><b>ฟรี</b></span></div><div class="l"><span>ค่าบริการ · ค่าเข้าอุทยาน${(bf.vehicles||0)+(bf.motos||0)?' · ค่ารถ':''}</span><span><s class="mut">${baht(full)}</s> ฿0</span></div>
+  <div class="l t"><span>ยอดชำระทั้งหมด</span><span>฿0</span></div><div class="sm" style="margin-top:6px">วันโปรโมชั่น<b>ไม่มีไกด์นำทาง</b> — จองแล้วยืนยันทันที ไม่ต้องโอนเงินหรือแนบสลิป</div>`}
+function updPromoUI(){const pe=document.getElementById('price');if(pe)pe.innerHTML=priceHTML();const bb=document.getElementById('bkbtn');if(bb)bb.textContent=bkBtnText();const bp=document.getElementById('bkpol');if(bp)bp.innerHTML=bkPolicy()}
+function promoCard(){const P=DB.settings.promos||[],live=b=>b.status!=='cancelled'&&b.trip!=='paidcancel';
+  return `<div class="card" style="margin-top:16px"><div class="hd"><h3 class="sh" style="margin:0"><span class="i">🎉</span><span>โปรโมชั่นเดินขึ้นฟรี</span></h3><button class="btn sm" data-act="promoform">+ เพิ่มโปรโมชั่น</button></div>
+   <p class="mut sm" style="margin-top:-6px">วันที่อยู่ในโปรโมชั่นที่ “เปิดใช้”: ลูกค้าจองได้ฟรีทั้งหมด (ยอด ฿0) ยืนยันทันทีไม่ต้องแนบสลิป · <b>ไม่จับคู่ไกด์</b> และไม่กระทบคิวไกด์ · จำกัดจำนวนคนต่อวัน · กลุ่มละไม่เกิน ${DB.settings.maxGroup} คน · วันนั้นจองแบบมีไกด์ไม่ได้</p>
+   ${P.length?`<div class="tbl-wrap"><table><tr><th>ชื่อ</th><th>วันที่</th><th>จองแล้ว / จำกัดต่อวัน</th><th>สถานะ</th><th></th></tr>${[...P].sort((a,b)=>a.from.localeCompare(b.from)).map(x=>{
+    const days=[];for(let d=x.from;d<=x.to&&days.length<62;d=addDays(d,1))days.push(d);
+    const cnt=d=>DB.bookings.filter(b=>b.promo&&live(b)&&b.date===d).reduce((a,b)=>a+b.people,0),reg=DB.bookings.filter(b=>!b.promo&&live(b)&&b.date>=x.from&&b.date<=x.to);
+    const cs=(DB.settings.seasons||[]).some(z=>z.active&&days.some(d=>seasonCovers(z,d)));
+    return `<tr><td><b>${esc(x.name)}</b>${x.note?`<div class="sm mut">${esc(x.note)}</div>`:''}</td><td style="white-space:nowrap">${promoRange(x)}</td>
+    <td>${days.slice(0,7).map(d=>`<div class="sm">${days.length>1?fmtDateS(d)+': ':''}<b>${cnt(d)}</b>${x.cap?` / ${x.cap}`:''} คน</div>`).join('')}${days.length>7?`<div class="sm mut">… รวมทั้งช่วง ${days.reduce((a,d)=>a+cnt(d),0)} คน</div>`:''}${reg.length?`<div class="sm" style="color:var(--warn)">+ การจองปกติ (มีไกด์) ${reg.length} รายการ</div>`:''}${cs?'<div class="sm" style="color:var(--red)">⚠ ซ้อนกับช่วงปิดรับจอง — วันนั้นยังปิดรับจอง</div>':''}</td>
+    <td>${x.active?(x.to<today()?badge(['จบแล้ว','b-gray']):badge(['เปิดใช้','b-ok'])):badge(['ไม่ใช้งาน','b-gray'])}</td>
+    <td style="white-space:nowrap"><button class="btn ghost sm" data-act="promotoggle" data-id="${x.id}">${x.active?'ปิดใช้':'เปิดใช้'}</button> <button class="btn ghost sm" data-act="promoform" data-id="${x.id}">แก้ไข</button> <button class="btn ghost sm" data-act="promodel" data-id="${x.id}">ลบ</button></td></tr>`}).join('')}</table></div>`:'<div class="empty">ยังไม่มีโปรโมชั่น</div>'}</div>`}
 const closedSeason=date=>(PUB.settings.seasons||[]).find(x=>x.active&&seasonCovers(x,date));
 const seasonText=x=>x.kind==='date'?`${fmtDate(x.from)} – ${fmtDate(x.to)}`:`${MONTHS[x.from-1]} – ${MONTHS[x.to-1]} ของทุกปี`;
 function slotsHTML(){
@@ -484,11 +509,11 @@ function slotsHTML(){
   if(AV.tooFar){bf.time=null;return `<div class="price" style="background:var(--redbg);color:var(--red)">จองล่วงหน้าได้ไม่เกิน ${PUB.settings.bookAheadDays} วัน</div>`}
   if(AV.noGuide){bf.time=null;return `<div class="price" style="background:var(--redbg);color:var(--red)"><b>วันนี้ยังไม่มีไกด์รับงาน</b><div class="sm">กรุณาเลือกวันอื่น หรือติดต่อเจ้าหน้าที่</div></div>`}
   if(!AV.slots.length)return '<div class="mut sm">ไม่มีรอบให้จอง</div>';
-  return slotGrid(AV,false);
+  return (AV.promo?promoBanner(AV.promo):'')+slotGrid(AV,false);
 }
 function slotGrid(av,stale){
   return `<div class="slots${stale?' stale':''}">${av.slots.map(x=>{const past=x.reason==='lead',dis=past||x.free<=0;if(dis&&!stale&&bf.time===x.t)bf.time=null;
-    return `<button type="button" class="slot ${bf.time===x.t?'on':''}" data-act="slot" data-t="${x.t}" ${dis?'disabled':''}><b>${x.t}</b><span>${past?(leadText()?'ต้องจองล่วงหน้า':'ปิดรับแล้ว'):x.free<=0?esc(x.reason||'เต็ม'):'ว่าง '+x.free+' กลุ่ม'}</span></button>`}).join('')}</div>`;
+    return `<button type="button" class="slot ${bf.time===x.t?'on':''}" data-act="slot" data-t="${x.t}" ${dis?'disabled':''}><b>${x.t}</b><span>${past?(leadText()?'ต้องจองล่วงหน้า':'ปิดรับแล้ว'):x.free<=0?esc(x.reason||'เต็ม'):av.promo?'ว่าง':'ว่าง '+x.free+' กลุ่ม'}</span></button>`}).join('')}</div>`;
 }
 async function loadAvail(key){const [date,people]=key.split('|');const r=await post('/api/public/availability',{date,people});if(avKey!==key)return;
   AV=r.ok?r:{slots:[],closed:{name:r.error||'โหลดไม่สำเร็จ',text:''}};AVOLD=null;const el=document.getElementById('slots');if(el)holdView(()=>{el.innerHTML=slotsHTML()})}
@@ -498,7 +523,7 @@ function gnoteHTML(){const n=paxCount(bf.pax),gn=guidesFor(n);
   if(!bigG())return n>=maxPpl()?`<div class="gnote">👥 <b>ครบ ${maxPpl()} คนแล้ว — สูงสุดต่อ 1 กลุ่ม</b><div class="sm">ถ้ามีมากกว่า ${maxPpl()} คน ให้จองกลุ่มนี้ให้เสร็จก่อน แล้วกด “จองกลุ่มใหม่” เพื่อจองให้คนที่เหลือ (เลือกรอบเวลาเดียวกันหรือรอบถัดไปได้)</div></div>`:'';
   if(gn<2)return '';
   return `<div class="gnote">👥 <b>กลุ่ม ${n} คน เกิน ${PUB.settings.maxGroup} คน — ต้องเพิ่มไกด์อีก 1 คน รวมไกด์ ${gn} คน</b><div class="sm">บวกค่าไกด์เพิ่ม ${baht((gn-1)*xgFee())} · กลุ่มนี้จะมีไกด์ ${gn} คนเป็นผู้นำทาง</div></div>`}
-function priceHTML(){const s=PUB.settings,e=entryOf(bf.pax,s.entryRates),vf=+(s.vehicleFee??30),mf=+(s.motoFee??20),vt=(bf.vehicles||0)*vf+(bf.motos||0)*mf,gn=guidesFor(paxCount(bf.pax)),xt=(gn-1)*xgFee();
+function priceHTML(){const pr=promoOf(bf.date);if(pr)return promoPriceHTML(pr);const s=PUB.settings,e=entryOf(bf.pax,s.entryRates),vf=+(s.vehicleFee??30),mf=+(s.motoFee??20),vt=(bf.vehicles||0)*vf+(bf.motos||0)*mf,gn=guidesFor(paxCount(bf.pax)),xt=(gn-1)*xgFee();
   return `<div class="l"><span>ค่าบริการนำเที่ยว (ต่อกลุ่ม)</span><span>${baht(s.groupFee)}</span></div>
   ${xt?`<div class="l"><span>ค่าไกด์เพิ่ม (ไกด์คนที่ 2) · กลุ่มเกิน ${s.maxGroup} คน</span><span>${baht(xt)}</span></div>`:''}
   ${PAX.filter(([k])=>bf.pax[k]).map(([k,l])=>`<div class="l"><span>ค่าเข้าอุทยาน ${l} ${baht(s.entryRates[k])} × ${bf.pax[k]}</span><span>${baht(s.entryRates[k]*bf.pax[k])}</span></div>`).join('')}
@@ -508,18 +533,19 @@ function priceHTML(){const s=PUB.settings,e=entryOf(bf.pax,s.entryRates),vf=+(s.
 const xgRow=b=>b.extraGuideTotal?`<dt>ค่าไกด์เพิ่ม</dt><dd>${baht(b.extraGuideTotal)} <span class="sm mut">(กลุ่มเกิน ${PUB?.settings?.maxGroup||6} คน ใช้ไกด์ ${needG(b)} คน)</span></dd>`:'';
 function renderDone(b,fromBooking){
   const ok=b.status==='paid';
-  const top=ok?`<div class="done ok"><div class="ic">✅</div><h2>จองสำเร็จ</h2><p>การชำระเงินได้รับการยืนยันแล้ว — การจองของคุณเสร็จสมบูรณ์</p>${b.email?`<p class="sm">ส่งรายละเอียดการจองไปที่อีเมล <b>${esc(b.email)}</b></p>`:''}</div>`
+  const top=ok&&b.promo?`<div class="done ok"><div class="ic">🎉</div><h2>ลงทะเบียนสำเร็จ</h2><p><b>${esc(b.promo)}</b> — เดินขึ้นฟรี ไม่มีค่าใช้จ่าย<br>วันโปรโมชั่น<b>ไม่มีไกด์นำทาง</b> กรุณาเดินตามเส้นทาง ดูแลความปลอดภัยของกลุ่ม และปฏิบัติตามกฎระเบียบ</p>${b.email?`<p class="sm">ส่งรายละเอียดการจองไปที่อีเมล <b>${esc(b.email)}</b></p>`:''}</div>`
+   :ok?`<div class="done ok"><div class="ic">✅</div><h2>จองสำเร็จ</h2><p>การชำระเงินได้รับการยืนยันแล้ว — การจองของคุณเสร็จสมบูรณ์</p>${b.email?`<p class="sm">ส่งรายละเอียดการจองไปที่อีเมล <b>${esc(b.email)}</b></p>`:''}</div>`
    :`<div class="done wait"><div class="ic">⏳</div><h2>รอเจ้าหน้าที่ตรวจสอบสลิป</h2><p>ได้รับหลักฐานการชำระเงินแล้ว เมื่อเจ้าหน้าที่ตรวจสอบเรียบร้อย<br>ระบบจะแจ้งผลการจองทางอีเมล${b.email?` <b>${esc(b.email)}</b>`:''}</p></div>`;
   const iss=!ok&&b.slipIssue?.length?`<div style="border:1px solid var(--warn);background:#fff8e6;border-radius:12px;padding:10px 12px;margin:10px 0;text-align:left" class="sm">⚠ <b>ระบบตรวจสลิปอัตโนมัติไม่ผ่าน:</b> ${b.slipIssue.map(esc).join(' · ')}<br>เจ้าหน้าที่จะตรวจยอดเงินเข้าบัญชีอีกครั้ง${fromBooking?' — หากแนบสลิปผิด กด “ส่งสลิปใหม่” ด้านล่าง':' — หากแนบสลิปผิด กรุณาติดต่อเจ้าหน้าที่'}</div>`:'';
   return `<div class="card" style="text-align:center">${top}${iss}
    <div class="finish">🎉 <b>จบกระบวนการจองเรียบร้อย</b><div class="sm">ไม่ต้องทำรายการเพิ่ม · กรุณาบันทึกรายละเอียดการจองเก็บไว้</div></div>
-   <div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px"><button class="btn lg" data-act="savebk">💾 บันทึกรายละเอียดการจอง</button>${ok?`<button class="btn ghost lg" data-act="custreceipt">🧾 ใบเสร็จรับเงิน</button>`:''}${ok?'':`<button class="btn ghost" data-act="refreshbk">🔄 ตรวจสถานะล่าสุด</button>`}</div></div>
+   <div class="row" style="gap:8px;justify-content:center;flex-wrap:wrap;margin-top:14px"><button class="btn lg" data-act="savebk">💾 บันทึกรายละเอียดการจอง</button>${ok&&!b.promo?`<button class="btn ghost lg" data-act="custreceipt">🧾 ใบเสร็จรับเงิน</button>`:''}${ok?'':`<button class="btn ghost" data-act="refreshbk">🔄 ตรวจสถานะล่าสุด</button>`}</div></div>
   <div class="card"><h3>รายละเอียดการจอง</h3>
    <dl class="kv"><dt>รหัสการจอง</dt><dd><b style="font-size:17px">${b.code}</b></dd><dt>วันที่</dt><dd>${fmtDate(b.date)}</dd><dt>เวลาออกเดินทาง</dt><dd>${b.time} น.</dd>
    <dt>จำนวน</dt><dd>${b.people} คน${needG(b)>1?` · <b>ไกด์ ${needG(b)} คน</b>`:''}<div class="sm mut">${paxText(b.pax||{})}</div></dd><dt>ผู้จอง</dt><dd>${esc(b.name)} · ${esc(b.phone)}</dd>${b.email?`<dt>อีเมล</dt><dd>${esc(b.email)}</dd>`:''}
-   <dt>ค่าบริการกลุ่ม</dt><dd>${baht(b.groupFee)}</dd>${xgRow(b)}<dt>ค่าเข้าอุทยาน</dt><dd>${baht(b.entryTotal)}</dd>${b.vehicles||b.motos?`<dt>ค่ารถเข้าอุทยาน</dt><dd>${baht(b.vehicleTotal)} <span class="sm mut">(${vehText(b)})</span></dd>`:''}<dt>ยอดชำระ</dt><dd><b>${baht(b.paidAmount||b.total)}</b></dd>
+   ${b.promo?(b.vehicles||b.motos?`<dt>รถเข้าอุทยาน</dt><dd>${vehText(b)}</dd>`:''):`<dt>ค่าบริการกลุ่ม</dt><dd>${baht(b.groupFee)}</dd>${xgRow(b)}<dt>ค่าเข้าอุทยาน</dt><dd>${baht(b.entryTotal)}</dd>${b.vehicles||b.motos?`<dt>ค่ารถเข้าอุทยาน</dt><dd>${baht(b.vehicleTotal)} <span class="sm mut">(${vehText(b)})</span></dd>`:''}`}<dt>ยอดชำระ</dt><dd>${b.promo?'<b>ฟรี</b> <span class="sm mut">(โปรโมชั่น · ไม่มีไกด์นำทาง)</span>':`<b>${baht(b.paidAmount||b.total)}</b>`}</dd>
    <dt>สถานะ</dt><dd>${ok?'<span class="badge b-ok">จองสำเร็จ</span>':'<span class="badge b-warn">รอเจ้าหน้าที่ตรวจสอบสลิป</span>'}</dd></dl>
-   <p class="mut sm">ใช้รหัสการจองและเบอร์โทรตรวจสอบสถานะได้ที่เมนู “ตรวจสอบการจอง” · ชำระแล้วไม่คืนเงินทุกกรณี แต่ขอเลื่อนวันได้โดยติดต่อเจ้าหน้าที่</p>
+   <p class="mut sm">ใช้รหัสการจองและเบอร์โทรตรวจสอบสถานะได้ที่เมนู “ตรวจสอบการจอง” · ${b.promo?'หากไม่สะดวกมา กรุณาแจ้งเจ้าหน้าที่เพื่อคืนที่ให้ผู้อื่น':'ชำระแล้วไม่คืนเงินทุกกรณี แต่ขอเลื่อนวันได้โดยติดต่อเจ้าหน้าที่'}</p>
    <div class="row" style="gap:8px;flex-wrap:wrap">${!ok&&fromBooking?`<button class="btn ghost sm" data-act="reslip">ส่งสลิปใหม่</button>`:''}${fromBooking?`<button class="btn ghost sm" data-act="newbook">จองกลุ่มใหม่</button>`:''}</div></div>`;
 }
 function renderPayment(b,fromBooking){
@@ -746,10 +772,10 @@ function pBookings(){
    <td>${esc(b.name)}<div class="sm mut">${esc(b.phone)}</div></td><td class="num">${b.people}<div class="sm mut" style="white-space:normal;min-width:90px">${paxText(b.pax||{})}</div></td><td class="num">${baht(b.total)}</td>
    <td>${stB(b)}${b.slip?` <button class="btn ghost sm" data-act="slip" data-id="${b.id}">สลิป</button>${slipTag(b)}${b.payChannel?`<div class="sm mut">ผ่าน ${(CH.find(x=>x[0]===b.payChannel)||[,'-'])[1]}${b.payFee?` · รับ ${baht(b.paidAmount)} (ค่าธรรมเนียม ${baht(b.payFee)})`:''}</div>`:''}`:''}
      ${b.status==='pending'&&can('confirmPay')?`<div style="margin-top:4px"><button class="btn sm" data-act="confirmpay" data-id="${b.id}">ยืนยันรับเงิน</button></div>`:''}
-     ${b.status==='paid'?`<div class="sm mut">${b.paidConfirmedBy==='ระบบอัตโนมัติ'?'⚡ ':''}โดย ${esc(b.paidConfirmedBy||'-')}</div><button class="btn ghost sm" style="margin-top:4px" data-act="receipt" data-id="${b.id}">🧾 ใบเสร็จ</button>`:''}</td>
-   <td>${b.status==='pending'?'<span class="sm mut">มอบหมายหลังชำระเงิน</span>':b.status!=='cancelled'&&can('assign')&&!isLocked({...b,manual:false})?[1,...(needG(b)>1?[2]:[])].map(sl=>{const cur=sl===2?b.guide2Id:b.guideId;return `${needG(b)>1?`<div class="sm mut" style="margin:${sl===2?'6px':'0'} 0 2px">${sl===2?'ไกด์คนที่ 2':'👥 ไกด์หลัก'}</div>`:''}<select data-chg="reassign" data-id="${b.id}" data-slot="${sl}" style="min-width:140px"><option value="">— อัตโนมัติตามคิว —</option>${ag.map(g=>`<option value="${g.id}" ${g.id===cur?'selected':''}>${g.priority}. ${esc(g.firstName)} ${esc(g.lastName)}</option>`).join('')}${rg.length?`<optgroup label="ไกด์สำรอง">${rg.map(g=>`<option value="${g.id}" ${g.id===cur?'selected':''}>${sTag(g)}. ${esc(g.firstName)} ${esc(g.lastName)}</option>`).join('')}</optgroup>`:''}</select>${!cur&&b.status==='paid'?`<div class="sm" style="color:var(--red)">ยังไม่มีไกด์${pendReq(b).length?` · รอไกด์สำรองตอบ (${esc(pendReq(b).map(r=>gName(DB,r.gid)).join(', '))})`:''}</div>`:''}`}).join(''):esc(gNames(DB,b))+(needG(b)>1?' <span class="badge b-blue">👥 2 ไกด์</span>':'')}</td>
+     ${b.status==='paid'&&b.promo?`<div class="sm mut">${esc(b.promo.name)}</div>`:b.status==='paid'?`<div class="sm mut">${b.paidConfirmedBy==='ระบบอัตโนมัติ'?'⚡ ':''}โดย ${esc(b.paidConfirmedBy||'-')}</div><button class="btn ghost sm" style="margin-top:4px" data-act="receipt" data-id="${b.id}">🧾 ใบเสร็จ</button>`:''}</td>
+   <td>${b.promo?'<span class="sm mut">🎉 โปรโมชั่น — ไม่มีไกด์</span>':b.status==='pending'?'<span class="sm mut">มอบหมายหลังชำระเงิน</span>':b.status!=='cancelled'&&can('assign')&&!isLocked({...b,manual:false})?[1,...(needG(b)>1?[2]:[])].map(sl=>{const cur=sl===2?b.guide2Id:b.guideId;return `${needG(b)>1?`<div class="sm mut" style="margin:${sl===2?'6px':'0'} 0 2px">${sl===2?'ไกด์คนที่ 2':'👥 ไกด์หลัก'}</div>`:''}<select data-chg="reassign" data-id="${b.id}" data-slot="${sl}" style="min-width:140px"><option value="">— อัตโนมัติตามคิว —</option>${ag.map(g=>`<option value="${g.id}" ${g.id===cur?'selected':''}>${g.priority}. ${esc(g.firstName)} ${esc(g.lastName)}</option>`).join('')}${rg.length?`<optgroup label="ไกด์สำรอง">${rg.map(g=>`<option value="${g.id}" ${g.id===cur?'selected':''}>${sTag(g)}. ${esc(g.firstName)} ${esc(g.lastName)}</option>`).join('')}</optgroup>`:''}</select>${!cur&&b.status==='paid'?`<div class="sm" style="color:var(--red)">ยังไม่มีไกด์${pendReq(b).length?` · รอไกด์สำรองตอบ (${esc(pendReq(b).map(r=>gName(DB,r.gid)).join(', '))})`:''}</div>`:''}`}).join(''):esc(gNames(DB,b))+(needG(b)>1?' <span class="badge b-blue">👥 2 ไกด์</span>':'')}</td>
    <td>${trB(b)}${photoLink(b)}<div style="margin-top:4px">${tripButtons(b,false)}</div>${(b.declined||[]).map(d=>`<div class="sm" style="color:var(--red)">✕ ${esc(gName(DB,d.guideId))} ไม่ว่าง: ${esc(d.reason)}</div>`).join('')}</td>
-   <td>${b.status==='pending'&&can('cancel')?`<button class="btn ghost sm" data-act="cancelbk" data-id="${b.id}">ยกเลิก</button>`:''}${b.status==='paid'&&!isLocked({...b,manual:false})&&can('cancel')?`<button class="btn ghost sm" data-act="reschedule" data-id="${b.id}">เลื่อนวัน</button> <button class="btn ghost sm" data-act="paidcancel" data-id="${b.id}">ลูกค้ายกเลิก</button>`:''}${b.status==='paid'&&!isLocked({...b,manual:false})&&can('refundApprove')?` <button class="btn ghost sm" data-act="rfapprove" data-id="${b.id}">ยกเลิกและคืนเงิน</button>`:''}${b.cancelReason?`<div class="sm mut">${esc(b.cancelReason)}</div>`:''}${b.refund?`<div class="sm">${b.refund.st==='paid'?'✓ คืนเงินแล้ว':'⏳ รอโอนคืน'} ${baht(b.refund.amt)}</div>`:''}</td></tr>`).join('')||`<tr><td colspan="9" class="empty">ไม่พบรายการ</td></tr>`}
+   <td>${(b.status==='pending'||(b.promo&&b.status==='paid'&&b.trip==='free'))&&can('cancel')?`<button class="btn ghost sm" data-act="cancelbk" data-id="${b.id}">ยกเลิก</button>`:''}${b.status==='paid'&&!b.promo&&!isLocked({...b,manual:false})&&can('cancel')?`<button class="btn ghost sm" data-act="reschedule" data-id="${b.id}">เลื่อนวัน</button> <button class="btn ghost sm" data-act="paidcancel" data-id="${b.id}">ลูกค้ายกเลิก</button>`:''}${b.status==='paid'&&!b.promo&&!isLocked({...b,manual:false})&&can('refundApprove')?` <button class="btn ghost sm" data-act="rfapprove" data-id="${b.id}">ยกเลิกและคืนเงิน</button>`:''}${b.cancelReason?`<div class="sm mut">${esc(b.cancelReason)}</div>`:''}${b.refund?`<div class="sm">${b.refund.st==='paid'?'✓ คืนเงินแล้ว':'⏳ รอโอนคืน'} ${baht(b.refund.amt)}</div>`:''}</td></tr>`).join('')||`<tr><td colspan="9" class="empty">ไม่พบรายการ</td></tr>`}
   </table></div></div>`;
 }
 
@@ -1426,6 +1452,7 @@ function pSettings(){setTimeout(updSplit,0);const s=DB.settings,sp=s.split,sumSp
    <div class="field"><label>หมายเหตุท้ายใบเสร็จ (ถ้ามี)</label><textarea name="note" rows="2" placeholder="เช่น ขอบคุณที่ใช้บริการ · ชำระแล้วไม่คืนเงินทุกกรณี">${esc(r.note||'')}</textarea></div>
    <div class="field"><label>รูปหัวใบเสร็จ (โลโก้/ตราหน่วยงาน)</label><div class="row" id="rcptbox" style="gap:12px;align-items:center;flex-wrap:wrap">${rcptBoxHTML()}</div></div>
    <button class="btn" type="submit">บันทึกหัวใบเสร็จ</button></form>`})()}
+  ${promoCard()}
   <div class="card" style="margin-top:16px"><div class="hd"><h3 class="sh" style="margin:0"><span class="i">🌧️</span><span>ฤดูกาล — ช่วงปิดรับจอง</span></h3><button class="btn sm" data-act="seasonform">+ เพิ่มช่วงปิด</button></div>
    <p class="mut sm" style="margin-top:-6px">ช่วงที่ “เปิดใช้” ลูกค้าจะจองวันนั้นไม่ได้ · กำหนดได้ 2 แบบ: <b>วันที่ถึงวันที่</b> (ครั้งเดียว) หรือ <b>เดือนถึงเดือน</b> (ซ้ำทุกปี เช่น ปิดฤดูฝน มิ.ย.–ก.ย.)</p>
    ${(s.seasons||[]).length?`<div class="tbl-wrap"><table><tr><th>ชื่อ</th><th>ช่วง</th><th>สถานะ</th><th>การจองที่ค้างอยู่ในช่วงนี้</th><th></th></tr>
@@ -1609,7 +1636,7 @@ const ACT={
   lineunlink:async el=>{const g=DB.guides.find(x=>x.id===el.dataset.id);if(g&&await confirmBox('ยกเลิกการผูก LINE',`${esc(g.firstName+' '+g.lastName)} จะไม่ได้รับแจ้งเตือนทาง LINE จนกว่าจะผูกใหม่`))call('lineUnlink',{id:g.id})},
   logodel:async()=>{if(await confirmBox('ลบโลโก้','เว็บจะกลับไปใช้ไอคอนภูเขาแทน'))call('logoSave',{logo:''})},
   receipt:el=>{const b=byId(el.dataset.id);openReceipt(b,DB.settings.receipt)},
-  custreceipt:()=>{const b=VB?.booking||checkResult?.booking;if(b&&b.status==='paid')openReceipt(b,PUB.settings.receipt)},
+  custreceipt:()=>{const b=VB?.booking||checkResult?.booking;if(b&&b.status==='paid'&&!b.promo)openReceipt(b,PUB.settings.receipt)},
   rcptpreview:()=>{const f=document.querySelector('form[data-form=receipt]'),fd=Object.fromEntries(new FormData(f));const R={...fd,image:rcptImg??(DB.settings.receipt||{}).image};
     openReceipt({code:'PG0000',name:'ตัวอย่าง ลูกค้า',phone:'0812345678',date:addDays(today(),3),time:'08:00',people:3,pax:{ta:2,fa:1},entryRates:DB.settings.entryRates,groupFee:DB.settings.groupFee,entryTotal:DB.settings.entryRates.ta*2+DB.settings.entryRates.fa,vehicles:1,vehicleFee:DB.settings.vehicleFee??30,motos:1,motoFee:DB.settings.motoFee??20,vehicleTotal:(DB.settings.vehicleFee??30)+(DB.settings.motoFee??20),payChannel:'promptpay',paidConfirmedAt:new Date().toISOString()},R)},
   rcptimgdel:()=>{rcptImg='';setRcptBox()},
@@ -1645,6 +1672,18 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
   calnav:el=>{const d=+el.dataset.d;if(!d)calM=today().slice(0,7);else{const [y,m]=calM.split('-').map(Number),n=new Date(y,m-1+d,1);calM=`${n.getFullYear()}-${pad(n.getMonth()+1)}`}render()},
   calday:el=>{calSel=el.dataset.d;calR={preset:'custom',from:calSel,to:calSel};render()},
   calp:el=>{calR.preset=el.dataset.k;calSel='';if(el.dataset.k==='custom'&&!calR.from){calR.from=monthRange(calM+'-01')[0];calR.to=monthRange(calM+'-01')[1]}render()},
+  pickpromo:el=>{const e=ymd(earliestBooking());bf.date=el.dataset.d<e?e:el.dataset.d;bf.time=null;avKey='';render()},
+  promoform:el=>{const x=(DB.settings.promos||[]).find(y=>y.id===el.dataset.id)||{name:'',from:today(),to:today(),cap:100,note:'',active:true};
+    openModal(`<h3>${x.id?'แก้ไข':'เพิ่ม'}โปรโมชั่นเดินขึ้นฟรี</h3><form data-form="promo" data-id="${x.id||''}">
+    <div class="field"><label>ชื่อโปรโมชั่น *</label><input name="name" value="${esc(x.name)}" placeholder="เช่น วันพ่อแห่งชาติ เดินขึ้นฟรี"></div>
+    <div class="grid2"><div class="field"><label>ตั้งแต่วันที่</label><input type="date" name="from" value="${x.from}"></div><div class="field"><label>ถึงวันที่</label><input type="date" name="to" value="${x.to}"></div></div>
+    <div class="field"><label>จำนวนคนสูงสุดต่อวัน</label><input name="cap" type="number" min="0" max="5000" inputmode="numeric" value="${+x.cap||0}"><div class="sm mut">0 = ไม่จำกัด · นับทุกการจองของวันนั้น</div></div>
+    <div class="field"><label>ข้อความถึงลูกค้า (ถ้ามี)</label><textarea name="note" rows="2" maxlength="300" placeholder="เช่น ลงทะเบียนที่จุดบริการก่อนขึ้นเขา">${esc(x.note||'')}</textarea></div>
+    <p class="sm mut">ฟรีทั้งหมด (ค่าบริการ ค่าเข้าอุทยาน ค่ารถ) · จองแล้วยืนยันทันที · ไม่มีไกด์นำทาง · กลุ่มละไม่เกิน ${DB.settings.maxGroup} คน</p>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="active" style="width:auto" ${x.active?'checked':''}> เปิดใช้</label>
+    <div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ยกเลิก</button><button class="btn" type="submit">บันทึก</button></div></form>`)},
+  promotoggle:el=>call('promoToggle',{id:el.dataset.id}),
+  promodel:async el=>{const x=(DB.settings.promos||[]).find(y=>y.id===el.dataset.id);if(!x)return;const n=DB.bookings.filter(b=>b.promo?.id===x.id&&b.status!=='cancelled').length;if(!await confirmBox('ลบโปรโมชั่น?',`${esc(x.name)} · ${promoRange(x)}${n?`<br>การจองที่ลงทะเบียนแล้ว ${n} รายการยังอยู่ (ฟรีตามเดิม)`:''}`,'ลบ','red'))return;call('promoDel',{id:x.id})},
   seasonform:el=>{const x=(DB.settings.seasons||[]).find(y=>y.id===el.dataset.id)||{kind:'month',from:'6',to:'9',active:true,name:''};
     openModal(`<h3>${x.id?'แก้ไข':'เพิ่ม'}ช่วงปิดรับจอง</h3><form data-form="season" data-id="${x.id||''}">
     <div class="field"><label>ชื่อ / เหตุผล *</label><input name="name" value="${esc(x.name)}" placeholder="เช่น ปิดเส้นทางฤดูฝน"></div>
@@ -1821,7 +1860,7 @@ let mdownBg=false;const MD=document.getElementById('modal');
 MD.addEventListener('mousedown',e=>{mdownBg=e.target===MD});MD.addEventListener('touchstart',e=>{mdownBg=e.target===MD},{passive:true});
 MD.addEventListener('click',e=>{if(e.target===MD&&mdownBg&&!MD.querySelector('form'))ACT.mcancel();mdownBg=false});
 document.addEventListener('change',e=>{if(e.target.id==='acceptRules')bf.acceptRules=e.target.checked});
-document.addEventListener('input',e=>{const k=e.target.dataset.bf;if(!k)return;bf[k]=e.target.value;if(k==='date'){bf.time=null;document.getElementById('slots').innerHTML=slotsHTML()}});
+document.addEventListener('input',e=>{const k=e.target.dataset.bf;if(!k)return;bf[k]=e.target.value;if(k==='date'){bf.time=null;document.getElementById('slots').innerHTML=slotsHTML();updPromoUI()}});
 async function refreshVB(){if(!VB)return;const r=await post('/api/public/lookup',{code:VB.booking.code,phone:VB.phone});if(r.ok){VB.booking=r.booking;if(checkResult)checkResult.booking=r.booking;render()}}
 let busy=false;
 let slipDraft=null; // {code,file,url}
@@ -1834,7 +1873,7 @@ function slipBoxHTML(b){const d=slipDraft&&slipDraft.code===b.code?slipDraft:nul
    <div class="row" style="gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap">${bad?'':`<button class="btn lg" data-act="sendslip"${d.scanning?' disabled':''}>📤 ส่งสลิป</button>`}<button class="btn ${bad?'':'ghost'}" data-act="slipchange">${bad?'เลือกรูปสลิปใหม่':'เปลี่ยนรูป'}</button></div></div>`}
 function setSlipBox(){const el=document.getElementById('slipbox');if(el&&VB)el.innerHTML=slipBoxHTML(VB.booking)}
 async function saveBookingImage(b){
-  const F=getComputedStyle(document.body).fontFamily||'sans-serif',W=1080,rows=[['รหัสการจอง',b.code],['วันที่',fmtDate(b.date)],['เวลาออกเดินทาง',b.time+' น.'],['จำนวน',b.people+' คน'+(needG(b)>1?` · ไกด์ ${needG(b)} คน`:'')],['',paxText(b.pax||{})],['ผู้จอง',b.name],['เบอร์โทร',b.phone],...(b.email?[['อีเมล',b.email]]:[]),['ค่าบริการกลุ่ม',baht(b.groupFee)],...(b.extraGuideTotal?[['ค่าไกด์เพิ่ม',baht(b.extraGuideTotal)+' (ไกด์คนที่ 2)']]:[]),['ค่าเข้าอุทยาน',baht(b.entryTotal)],...(b.vehicles||b.motos?[['ค่ารถเข้าอุทยาน',baht(b.vehicleTotal)+` (${vehText(b)})`]]:[]),['ยอดรวม',baht(b.total)],['สถานะ',b.status==='paid'?'จองสำเร็จ (ชำระแล้ว)':b.status==='pending'&&b.slip?'รอเจ้าหน้าที่ตรวจสอบสลิป':(ST[b.status]?.[0]||b.status)]];
+  const F=getComputedStyle(document.body).fontFamily||'sans-serif',W=1080,rows=[['รหัสการจอง',b.code],['วันที่',fmtDate(b.date)],...(b.promo?[['โปรโมชั่น',b.promo+' (ฟรี · ไม่มีไกด์)']]:[]),['เวลาออกเดินทาง',b.time+' น.'],['จำนวน',b.people+' คน'+(needG(b)>1?` · ไกด์ ${needG(b)} คน`:'')],['',paxText(b.pax||{})],['ผู้จอง',b.name],['เบอร์โทร',b.phone],...(b.email?[['อีเมล',b.email]]:[]),['ค่าบริการกลุ่ม',baht(b.groupFee)],...(b.extraGuideTotal?[['ค่าไกด์เพิ่ม',baht(b.extraGuideTotal)+' (ไกด์คนที่ 2)']]:[]),['ค่าเข้าอุทยาน',baht(b.entryTotal)],...(b.vehicles||b.motos?[['ค่ารถเข้าอุทยาน',baht(b.vehicleTotal)+` (${vehText(b)})`]]:[]),['ยอดรวม',baht(b.total)],['สถานะ',b.status==='paid'?'จองสำเร็จ (ชำระแล้ว)':b.status==='pending'&&b.slip?'รอเจ้าหน้าที่ตรวจสอบสลิป':(ST[b.status]?.[0]||b.status)]];
   const H=330+rows.length*76+230,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
   x.fillStyle='#f4f5f1';x.fillRect(0,0,W,H);x.fillStyle='#1f5c40';x.fillRect(0,0,W,210);
   x.fillStyle='#fff';x.font=`bold 64px ${F}`;x.fillText('ผาแง่ม Trail',60,105);x.font=`36px ${F}`;x.fillText('รายละเอียดการจองเดินป่า',60,165);
@@ -1927,6 +1966,7 @@ document.addEventListener('submit',async e=>{
   if(kind==='gcap'){if(await call('gimgCap',{id:f.dataset.id,caption:fd.caption}))closeModal();return}
   if(kind==='stay'){if(await call('staySave',{id:f.dataset.id||'',name:fd.name,desc:fd.desc,price:fd.price,phone:fd.phone,link:fd.link,imgs:[...draftImgs]}))closeModal();return}
   if(kind==='org'){const p={id:f.dataset.id||'',name:fd.name,pos:fd.pos,parent:fd.parent||'',order:fd.order};if(draftOne)p.photo=draftOne;if(await call('orgSave',p)){draftOne=null;closeModal()}return}
+  if(kind==='promo'){if(await call('promoSave',{id:f.dataset.id||'',name:fd.name,from:fd.from,to:fd.to,cap:fd.cap,note:fd.note,active:!!fd.active}))closeModal();return}
   if(kind==='season'){const k=fd.kind==='date'?'date':'month';if(await call('seasonSave',{id:f.dataset.id||'',name:fd.name,kind:k,from:k==='date'?fd.dfrom:fd.mfrom,to:k==='date'?fd.dto:fd.mto,active:!!fd.active}))closeModal();return}
   if(kind==='payments'){const p={...fd,slipFail:fd.slipFail==='reject'?'reject':'review'};['bank','promptpay','paypal','alipay','truemoney'].forEach(k=>p[k+'_on']=!!fd[k+'_on']);p.paypal_passFee=!!fd.paypal_passFee;
     for(const k in chImgDraft)p[k+'_image']=chImgDraft[k];if(await call('paymentsSave',p))chImgDraft={};return}
