@@ -292,14 +292,14 @@ function promptpayPayload(id,amount){
 
 /* ========== roles & pages ========== */
 const ROLES={
-  superadmin:{label:'ผู้ดูแลระบบสูงสุด',pages:['dashboard','calendar','content','bookings','guides','fin','accounting','journal','payouts','park','refund','expense','close','payments','village','notifications','users','settings','audit','me']},
-  admin:{label:'ผู้ดูแลระบบ',pages:['dashboard','calendar','content','bookings','guides','fin','accounting','journal','payouts','park','refund','expense','close','payments','village','notifications','settings','audit','me']},
-  finance:{label:'เจ้าหน้าที่บัญชี/การเงิน',pages:['dashboard','calendar','bookings','fin','accounting','journal','payouts','park','refund','expense','close','payments','village','audit','me']},
+  superadmin:{label:'ผู้ดูแลระบบสูงสุด',pages:['dashboard','calendar','content','bookings','guides','fin','accounting','journal','payouts','park','refund','expense','close','payments','village','notifications','users','settings','backup','audit','me']},
+  admin:{label:'ผู้ดูแลระบบ',pages:['dashboard','calendar','content','bookings','guides','fin','accounting','journal','payouts','park','refund','expense','close','payments','village','notifications','settings','backup','audit','me']},
+  finance:{label:'เจ้าหน้าที่บัญชี/การเงิน',pages:['dashboard','calendar','bookings','fin','accounting','journal','payouts','park','refund','expense','close','payments','village','backup','audit','me']},
   guidemgr:{label:'ผู้จัดการไกด์',pages:['today','dashboard','calendar','bookings','guides','notifications','audit','me']},
   staff:{label:'เจ้าหน้าที่ประสานงาน',pages:['dashboard','calendar','content','bookings','guides','notifications','me']},
   guide:{label:'ไกด์',pages:['today','mytrips','inbox','earn','me']}
 };
-const PAGES={refund:'↩️ คืนเงิน',close:'🔒 ปิดงวด/รายงาน',fin:'📊 ภาพรวมการเงิน',journal:'📒 สมุดรายวัน',park:'🌲 นำส่งอุทยาน',expense:'🧾 รายจ่าย/รายรับอื่น',inbox:'🔔 แจ้งเตือน',village:'🏘️ บัญชีหมู่บ้าน',today:'📍 งานวันนี้',earn:'💵 รายได้',me:'📱 แอปและแจ้งเตือน',content:'🌐 จัดการเนื้อหาเว็บไซต์',calendar:'📅 ปฏิทิน',payments:'💳 ช่องทางรับชำระเงิน',dashboard:'📊 แดชบอร์ด',bookings:'📋 รายการจอง',guides:'🧭 มอบหมายงานไกด์',mytrips:'🥾 งานของฉัน',accounting:'💰 บัญชีรายรับ',payouts:'🏦 เบิกจ่ายไกด์',notifications:'🔔 การแจ้งเตือน',users:'👥 จัดการผู้ใช้',settings:'⚙️ ตั้งค่าราคา/ระบบ',audit:'🗂️ บันทึกการใช้งาน'};
+const PAGES={backup:'📂 ดูไฟล์สำรอง',refund:'↩️ คืนเงิน',close:'🔒 ปิดงวด/รายงาน',fin:'📊 ภาพรวมการเงิน',journal:'📒 สมุดรายวัน',park:'🌲 นำส่งอุทยาน',expense:'🧾 รายจ่าย/รายรับอื่น',inbox:'🔔 แจ้งเตือน',village:'🏘️ บัญชีหมู่บ้าน',today:'📍 งานวันนี้',earn:'💵 รายได้',me:'📱 แอปและแจ้งเตือน',content:'🌐 จัดการเนื้อหาเว็บไซต์',calendar:'📅 ปฏิทิน',payments:'💳 ช่องทางรับชำระเงิน',dashboard:'📊 แดชบอร์ด',bookings:'📋 รายการจอง',guides:'🧭 มอบหมายงานไกด์',mytrips:'🥾 งานของฉัน',accounting:'💰 บัญชีรายรับ',payouts:'🏦 เบิกจ่ายไกด์',notifications:'🔔 การแจ้งเตือน',users:'👥 จัดการผู้ใช้',settings:'⚙️ ตั้งค่าราคา/ระบบ',audit:'🗂️ บันทึกการใช้งาน'};
 const PERM={
   confirmPay:['superadmin','admin','finance'],
   assign:['superadmin','admin','guidemgr','staff'],
@@ -692,11 +692,11 @@ function renderAdmin(sub){
   const u=me();if(!u)return renderLogin();
   const pages=ROLES[u.role].pages;if(sub&&pages.includes(sub))page=sub;if(!pages.includes(page))page=pages[0];
   /* เมนูรวมกลุ่ม: แสดงรายการเดียวในเมนูซ้าย + แท็บย่อยด้านบนหน้า */
-  const GROUPS=[{label:'💰 บัญชี',pages:['fin','accounting','journal','payouts','park','refund','expense','close','payments','village']},{label:'⚙️ ตั้งค่า',pages:['settings','content']}]
+  const GROUPS=[{label:'💰 บัญชี',pages:['fin','accounting','journal','payouts','park','refund','expense','close','payments','village']},{label:'⚙️ ตั้งค่า',pages:['settings','content','backup']}]
     .map(g=>({...g,inn:g.pages.filter(p=>pages.includes(p))})).filter(g=>g.inn.length>1);
   const grpOf=p=>GROUPS.find(g=>g.inn.includes(p)),cur=grpOf(page);
   const accBar=cur?`<div class="tabs" style="margin-bottom:14px;display:inline-flex;max-width:100%;overflow-x:auto">${cur.inn.map(p=>`<a href="#admin-${p}" class="${p===page?'on':''}" style="text-decoration:none;padding:7px 14px">${PAGES[p]}</a>`).join('')}</div>`:'';
-  const body=accBar+{village:pVillage,inbox:pInbox,today:pToday,earn:pEarn,me:pMe,dashboard:pDashboard,bookings:pBookings,guides:pGuides,mytrips:pMyTrips,accounting:pAccounting,payouts:pPayouts,fin:pFin,journal:pJournal,park:pPark,expense:pExpense,refund:pRefund,close:pClose,notifications:pNotifications,users:pUsers,settings:pSettings,audit:pAudit,payments:pPayments,calendar:pCalendar,content:pContent}[page]();
+  const body=accBar+{village:pVillage,inbox:pInbox,today:pToday,earn:pEarn,me:pMe,dashboard:pDashboard,bookings:pBookings,guides:pGuides,mytrips:pMyTrips,accounting:pAccounting,payouts:pPayouts,fin:pFin,journal:pJournal,park:pPark,expense:pExpense,refund:pRefund,close:pClose,notifications:pNotifications,users:pUsers,settings:pSettings,backup:pBackup,audit:pAudit,payments:pPayments,calendar:pCalendar,content:pContent}[page]();
   return `<div class="admin"><aside class="side"><div class="who"><b>${esc(u.name)}</b><span class="mut sm">${ROLES[u.role].label}</span></div>
    ${pages.filter(p=>{const g=grpOf(p);return !g||p===g.inn[0]}).map(p=>{const g=grpOf(p);return g?`<a href="#admin-${g.inn[0]}" class="${g===cur?'on':''}">${g.label}</a>`:`<a href="#admin-${p}" class="${p===page?'on':''}">${PAGES[p]}</a>`}).join('')}
    <a href="#admin" data-act="reloaddata">🔄 โหลดข้อมูลล่าสุด</a><a href="#admin" data-act="chpw">🔑 เปลี่ยนรหัสผ่าน</a><a href="#admin" data-act="logout" style="color:var(--red)">ออกจากระบบ</a></aside><section>${body}</section></div>
@@ -1293,10 +1293,66 @@ const P2_ACT={
 /* ล้างข้อมูลเพื่อเริ่มใหม่ (ผู้ดูแลระบบสูงสุด) — ดาวน์โหลดไฟล์สำรองก่อน · การตั้งค่า/เนื้อหาเว็บไม่ถูกล้าง */
 let RST={bk:false,parts:{bookings:true,logs:true,guides:true,users:false}};
 const RST_L={bookings:'การจองและการเงินทั้งหมด',logs:'บันทึกการใช้งาน + แจ้งเตือน',guides:'รายชื่อไกด์ทั้งหมด',users:'ผู้ใช้หลังบ้านคนอื่น'};
+/* ===== 📂 ดูไฟล์สำรอง: เปิดไฟล์ .json ที่ดาวน์โหลดจาก "ล้างข้อมูลเพื่อเริ่มใหม่" — อ่านอย่างเดียวในเครื่อง ไม่ส่งขึ้นเซิร์ฟเวอร์ ไม่นำเข้าระบบ ===== */
+let BKV={d:null,name:'',tab:'bookings',q:'',st:'all',n:200};
+async function bkvLoad(f){try{const o=JSON.parse(await f.text());if(o.app!=='phangamtrail'||!Array.isArray(o.bookings))return toast('ไฟล์นี้ไม่ใช่ไฟล์สำรองของระบบผาแง่ม');
+  Object.assign(BKV,{d:o,name:f.name,tab:'bookings',q:'',st:'all',n:200});render()}catch(e){toast('เปิดไฟล์ไม่ได้ — ต้องเป็นไฟล์ .json ที่ดาวน์โหลดจากระบบ')}}
+const bkvG=id=>{const g=(BKV.d?.guides||[]).find(x=>x.id===id);return g?`${g.firstName} ${g.lastName||''}`.trim():''};
+const bkvGN=b=>[b.guideId,b.guide2Id].filter(Boolean).map(bkvG).filter(Boolean).join(', ');
+const bkvSt=b=>b.promo&&b.status==='paid'?'ฟรี (โปรโมชั่น)':b.status==='paid'?(b.trip==='done'?'จบงานแล้ว':b.trip==='noshow'?'ลูกค้าไม่มา':b.trip==='paidcancel'?'ลูกค้ายกเลิก':'ชำระแล้ว'):b.status==='pending'?(b.slip?'รอตรวจสลิป':'รอชำระเงิน'):b.refund?'ยกเลิก/คืนเงิน':(b.expired||b.cancelReason==='หมดเวลาชำระเงิน')?'หมดเวลาชำระ':'ยกเลิก';
+const BKV_ST=[['all','ทุกสถานะ'],['paid','ชำระแล้ว/จบงาน'],['review','รอตรวจสลิป'],['pending','รอชำระเงิน'],['cancelled','ยกเลิก/หมดเวลา'],['refund','มีการคืนเงิน'],['promo','โปรโมชั่น']];
+const bkvStOk=(b,s)=>s==='all'||(s==='paid'?b.status==='paid':s==='review'?b.status==='pending'&&!!b.slip:s==='pending'?b.status==='pending'&&!b.slip:s==='cancelled'?b.status==='cancelled':s==='refund'?!!b.refund:s==='promo'?!!b.promo:true);
+function bkvRows(){const o=BKV.d,q=BKV.q.toLowerCase().replace(/\s+/g,''),has=s=>!q||String(s).toLowerCase().replace(/\s+/g,'').includes(q);
+  if(BKV.tab==='bookings')return [...o.bookings].filter(b=>bkvStOk(b,BKV.st)&&has(b.code+b.name+b.phone+(b.email||''))).sort((a,b)=>(+String(b.code).replace(/\D/g,'')||0)-(+String(a.code).replace(/\D/g,'')||0));
+  if(BKV.tab==='guides')return (o.guides||[]).filter(g=>has(g.firstName+(g.lastName||'')+g.phone));
+  if(BKV.tab==='ledger')return [...(o.ledger||[])].reverse().filter(e=>has(e.no+e.desc+(e.ref||'')+(e.by||'')));
+  if(BKV.tab==='audit')return [...(o.audit||[])].reverse().filter(a=>has((a.userName||'')+(a.action||'')+(a.detail||'')));
+  if(BKV.tab==='notif')return [...(o.notifications||[])].reverse().filter(n=>has((n.toLabel||n.to||'')+(n.title||'')+(n.message||'')));
+  if(BKV.tab==='users')return (o.users||[]).filter(u=>has(u.username+u.name));return []}
+function pBackup(){const o=BKV.d;
+  if(!o)return `<div class="hd"><h2>📂 ดูข้อมูลจากไฟล์สำรอง</h2></div>
+   <div class="card"><p style="margin-top:0">เลือกไฟล์สำรอง <b>.json</b> ที่ดาวน์โหลดไว้จาก <b>ตั้งค่า → 🧹 ล้างข้อมูลเพื่อเริ่มใหม่ → ⬇ ดาวน์โหลดไฟล์สำรอง</b><br><span class="sm mut">บน iPad/iPhone ไฟล์จะอยู่ในแอป “ไฟล์” → ดาวน์โหลด (ชื่อ phangam-backup-….json)</span></p>
+   <label class="btn" style="display:inline-block;cursor:pointer">📂 เลือกไฟล์สำรอง<input type="file" accept=".json,application/json" data-chg="bkvfile" style="display:none"></label>
+   <p class="sm mut" style="margin:12px 0 0">🔒 เปิดดูอย่างเดียวบนเครื่องนี้ — ไฟล์ไม่ถูกส่งขึ้นเซิร์ฟเวอร์ และไม่นำข้อมูลกลับเข้าระบบ · ปิดหน้านี้แล้วต้องเลือกไฟล์ใหม่</p></div>`;
+  const B=o.bookings,paid=B.filter(b=>b.status==='paid'),T=[['bookings','📋 การจอง',B.length],['guides','🧭 ไกด์',(o.guides||[]).length],['ledger','📒 สมุดบัญชี',(o.ledger||[]).length],['audit','🗂️ บันทึกการใช้งาน',(o.audit||[]).length],['notif','🔔 แจ้งเตือน',(o.notifications||[]).length],['users','👥 ผู้ใช้',(o.users||[]).length]];
+  const R=bkvRows(),V=R.slice(0,BKV.n),dates=B.map(b=>b.date).sort();
+  let tb='';
+  if(BKV.tab==='bookings')tb=`<tr><th>รหัส</th><th>วันเดิน</th><th>ผู้จอง</th><th class="num">คน</th><th class="num">ยอด</th><th>สถานะ</th><th>ไกด์</th></tr>${V.map(b=>`<tr data-act="bkvrow" data-id="${esc(b.id)}" style="cursor:pointer"><td><b>${esc(b.code)}</b><div class="sm mut">จอง ${fmtDateS(bkkYmd(b.createdAt))}</div></td><td style="white-space:nowrap">${fmtDateS(b.date)}<div class="sm mut">${esc(b.time)} น.</div></td><td>${esc(b.name)}<div class="sm mut">${esc(b.phone)}</div></td><td class="num">${b.people}</td><td class="num">${baht(b.total)}</td><td class="sm">${bkvSt(b)}${b.refund?`<div class="mut">คืน ${baht(b.refund.amt)}${b.refund.st==='paid'?' แล้ว':''}</div>`:''}</td><td class="sm">${esc(bkvGN(b)||'-')}</td></tr>`).join('')}`;
+  else if(BKV.tab==='guides')tb=`<tr><th>ชื่อ</th><th>โทร</th><th>บัญชีรับเงิน</th><th>ประเภท</th><th class="num">งานในไฟล์</th></tr>${V.map(g=>`<tr><td><b>${esc(g.firstName+' '+(g.lastName||''))}</b>${g.active===false?' <span class="badge b-gray">ปิดใช้</span>':''}</td><td>${esc(g.phone||'-')}</td><td class="sm">${esc([g.bankName,g.accountNo].filter(Boolean).join(' · ')||'-')}</td><td>${g.reserve?'สำรอง':'หลัก'}</td><td class="num">${B.filter(b=>b.guideId===g.id||b.guide2Id===g.id).length}</td></tr>`).join('')}`;
+  else if(BKV.tab==='ledger')tb=`<tr><th>เลขที่</th><th>วันที่</th><th>ประเภท</th><th>รายการ</th><th>กระเป๋าเงิน</th></tr>${V.map(e=>`<tr><td style="white-space:nowrap">${esc(e.no)}</td><td style="white-space:nowrap">${fmtDateS(e.date)}</td><td>${badge([LTYPE[e.type]||e.type,LCLS[e.type]||'b-gray'])}</td><td class="sm">${esc(e.desc||'')}<div class="mut">${esc(e.by||'')}</div></td><td class="sm" style="white-space:nowrap">${Object.entries(e.lines||{}).map(([k,v])=>`${WSH[k]||k} ${+v>0?'+':''}${baht(v)}`).join('<br>')}</td></tr>`).join('')}`;
+  else if(BKV.tab==='audit')tb=`<tr><th>เวลา</th><th>ผู้ใช้</th><th>รายการ</th></tr>${V.map(a=>`<tr><td style="white-space:nowrap" class="sm">${fmtDT(a.at)}</td><td class="sm">${esc(a.userName||'-')}</td><td class="sm"><b>${esc(AUL[a.action]||a.action||'')}</b> ${esc(a.detail||'')}</td></tr>`).join('')}`;
+  else if(BKV.tab==='notif')tb=`<tr><th>เวลา</th><th>ช่องทาง</th><th>ถึง</th><th>ข้อความ</th></tr>${V.map(n=>`<tr><td style="white-space:nowrap" class="sm">${fmtDT(n.at)}</td><td class="sm">${esc(n.channel||'')}${n.status==='failed'?' <span class="badge b-red">ส่งไม่สำเร็จ</span>':''}</td><td class="sm">${esc(n.toLabel||n.to||'-')}</td><td class="sm" style="white-space:pre-line">${esc(String(n.message||n.title||'').slice(0,300))}</td></tr>`).join('')}`;
+  else tb=`<tr><th>ชื่อผู้ใช้</th><th>ชื่อ</th><th>บทบาท</th><th>สถานะ</th></tr>${V.map(u=>`<tr><td>${esc(u.username)}</td><td>${esc(u.name||'')}</td><td>${esc(ROLES[u.role]?.label||u.role)}</td><td>${u.active===false?'ปิดใช้':'ใช้งาน'}</td></tr>`).join('')}`;
+  return `<div class="hd"><h2>📂 ดูข้อมูลจากไฟล์สำรอง</h2><span class="row" style="gap:8px"><button class="btn ghost sm" data-act="bkvclose">ปิดไฟล์</button></span></div>
+   <div class="card" style="background:#f4f8f5"><div class="sm"><b>${esc(BKV.name)}</b> · สำรองเมื่อ <b>${fmtDT(o.at)}</b> · <span class="mut">อ่านอย่างเดียว ไม่ได้นำเข้าระบบ</span></div>
+    <div class="sm" style="margin-top:6px">การจอง <b>${B.length}</b> รายการ${dates.length?` (วันเดิน ${fmtDateS(dates[0])} – ${fmtDateS(dates[dates.length-1])})`:''} · ชำระแล้ว <b>${paid.length}</b> รายการ ยอดรวม <b>${baht(paid.reduce((a,b)=>a+(+b.total||0),0))}</b> · รหัสจองล่าสุด ${esc(B.map(b=>b.code).sort().pop()||'-')}</div>
+    <div class="sm mut" style="margin-top:4px">รูปสลิป/รูปกลุ่มไม่ได้อยู่ในไฟล์ — ถ้าล้างข้อมูลแล้ว รูปถูกลบไปด้วย</div></div>
+   <div class="tabs" style="margin:12px 0;display:inline-flex;max-width:100%;overflow-x:auto">${T.map(([k,l,n])=>`<a href="#" data-act="bkvtab" data-k="${k}" class="${BKV.tab===k?'on':''}" style="text-decoration:none;padding:7px 12px;white-space:nowrap">${l} <span class="mut sm">${n}</span></a>`).join('')}</div>
+   <div class="card fbar"><div class="frow"><label class="fctl"><span class="ic">🔍</span><input type="search" value="${esc(BKV.q)}" data-chg="bkvq" placeholder="${BKV.tab==='bookings'?'ค้นหา รหัส ชื่อ เบอร์โทร อีเมล':'ค้นหา'}" enterkeyhint="search"></label>
+    ${BKV.tab==='bookings'?`<label class="fctl"><select data-chg="bkvst">${BKV_ST.map(([k,l])=>`<option value="${k}" ${BKV.st===k?'selected':''}>${l}</option>`).join('')}</select></label>`:''}
+    ${['bookings','ledger'].includes(BKV.tab)?`<button class="btn ghost sm" data-act="bkvcsv">⬇ CSV (${R.length})</button>`:''}</div></div>
+   <div class="card"><div class="sm mut" style="margin-bottom:6px">${R.length} รายการ${BKV.tab==='bookings'?' · แตะแถวเพื่อดูรายละเอียด':''}</div>${R.length?`<div class="tbl-wrap"><table>${tb}</table></div>`:'<div class="empty">ไม่พบข้อมูล</div>'}
+   ${R.length>V.length?`<div style="text-align:center;margin-top:10px"><button class="btn ghost" data-act="bkvmore">แสดงเพิ่ม (เหลือ ${R.length-V.length})</button></div>`:''}</div>`}
+function bkvDetail(id){const o=BKV.d,b=o.bookings.find(x=>x.id===id);if(!b)return;const kv=(k,v)=>v===''||v==null?'':`<dt>${k}</dt><dd>${v}</dd>`,px=b.pax||{};
+  const ch=(CH.find(x=>x[0]===b.payChannel)||[,''])[1],A=(o.audit||[]).filter(a=>String(a.detail||'').includes(b.code)).slice(-30);
+  openModal(`<h3>${esc(b.code)} <span class="sm mut">(จากไฟล์สำรอง)</span></h3><dl class="kv">
+   ${kv('สถานะ',bkvSt(b))}${kv('วันเดิน',`${fmtDate(b.date)} ${esc(b.time)} น.`)}${kv('จองเมื่อ',fmtDT(b.createdAt))}${kv('ผู้จอง',esc(b.name))}${kv('โทร',esc(b.phone))}${kv('อีเมล',esc(b.email||''))}
+   ${kv('จำนวน',`${b.people} คน <span class="sm mut">(ไทย ${(+px.ta||0)+(+px.tc||0)} · ต่างชาติ ${(+px.fa||0)+(+px.fc||0)})</span>`)}${b.vehicles||b.motos?kv('รถ',`รถยนต์ ${b.vehicles||0} · จักรยานยนต์ ${b.motos||0}`):''}
+   ${kv('ค่าบริการกลุ่ม',baht(b.groupFee))}${kv('ค่าเข้าอุทยาน',baht(b.entryTotal))}${b.vehicleTotal?kv('ค่ารถ',baht(b.vehicleTotal)):''}${kv('ยอดรวม',`<b>${baht(b.total)}</b>`)}
+   ${b.promo?kv('โปรโมชั่น',esc(b.promo.name)+(b.promo.conv?' (เปลี่ยนจากการจองเดิม)':'')):''}${kv('ชำระผ่าน',esc(ch))}${b.paidConfirmedAt?kv('ยืนยันรับเงิน',`${fmtDT(b.paidConfirmedAt)} โดย ${esc(b.paidConfirmedBy||'-')}`):''}
+   ${b.slipRef?kv('เลขอ้างอิงสลิป',esc(b.slipRef)+(b.slipBank?' · '+esc(b.slipBank):'')):''}${b.slipVerify?kv('ผลตรวจธนาคาร',b.slipVerify.ok?`ผ่าน · ยอด ${baht(b.slipVerify.amount)}`:esc(b.slipVerify.msg||'ไม่ผ่าน')):''}
+   ${kv('ไกด์',esc(bkvGN(b)))}${b.cancelReason?kv('เหตุผลยกเลิก',esc(b.cancelReason)):''}${b.refund?kv('คืนเงิน',`${baht(b.refund.amt)} · ${b.refund.st==='paid'?'โอนแล้ว'+(b.refund.date?' '+fmtDate(b.refund.date):''):'รอโอนคืน'}${b.refund.to?'<br><span class="sm">'+esc(b.refund.to)+'</span>':''}${b.refund.reason?'<br><span class="sm mut">'+esc(b.refund.reason)+'</span>':''}`):''}
+   ${b.note?kv('หมายเหตุ',esc(b.note)):''}</dl>
+   ${A.length?`<h4 style="margin:14px 0 6px">ประวัติในบันทึกการใช้งาน</h4><div class="tbl-wrap"><table class="sm">${A.map(a=>`<tr><td style="white-space:nowrap">${fmtDT(a.at)}</td><td>${esc(a.userName||'')}</td><td>${esc(a.detail||'')}</td></tr>`).join('')}</table></div>`:''}
+   <div class="mact"><button class="btn ghost" data-act="mcancel">ปิด</button></div>`)}
+function bkvCSV(){const R=bkvRows(),d=(BKV.d.at||'').slice(0,10);
+  if(BKV.tab==='ledger')return dlCSV(`backup-${d}-ledger.csv`,['เลขที่','วันที่','ประเภท','รายการ','อ้างอิง',...WALS.map(w=>w[3]),'โดย'],R.map(e=>[e.no,e.date,LTYPE[e.type]||e.type,e.desc,e.ref||'',...WALS.map(w=>+(e.lines||{})[w[0]]||0),e.by||'']));
+  dlCSV(`backup-${d}-bookings.csv`,['รหัส','จองเมื่อ','วันเดิน','เวลา','ชื่อ','โทร','อีเมล','คน','คนไทย','ต่างชาติ','รถยนต์','จักรยานยนต์','ค่าบริการกลุ่ม','ค่าเข้าอุทยาน','ค่ารถ','ยอดรวม','สถานะ','ชำระผ่าน','ยืนยันรับเงิน','ไกด์','คืนเงิน','โปรโมชั่น'],
+   R.map(b=>{const px=b.pax||{};return [b.code,b.createdAt,b.date,b.time,b.name,b.phone,b.email||'',b.people,(+px.ta||0)+(+px.tc||0),(+px.fa||0)+(+px.fc||0),b.vehicles||0,b.motos||0,b.groupFee||0,b.entryTotal||0,b.vehicleTotal||0,b.total||0,bkvSt(b),(CH.find(x=>x[0]===b.payChannel)||[,''])[1],b.paidConfirmedAt||'',bkvGN(b),b.refund?b.refund.amt:'',b.promo?.name||'']}))}
 function resetCard(){if(me()?.role!=='superadmin')return '';const others=DB.users.filter(u=>u.id!==me().id&&u.role!=='guide').length,P=RST.parts;
   const opt=(k,l,d)=>`<label style="display:flex;gap:10px;align-items:flex-start;margin:8px 0;cursor:pointer"><input type="checkbox" style="width:auto;margin-top:4px" data-act="rstp" data-k="${k}"${P[k]?' checked':''}><span><b>${l}</b><br><span class="sm mut">${d}</span></span></label>`;
   return `<div class="card" style="margin-top:16px;border-color:#f0c9c4"><h3 class="sh" style="margin:0 0 8px"><span class="i">🧹</span><span>ล้างข้อมูลเพื่อเริ่มใหม่<small>เฉพาะผู้ดูแลระบบสูงสุด · ล้างแล้วกู้คืนไม่ได้</small></span></h3>
-  <p class="sm" style="margin:0 0 6px"><b>ขั้นที่ 1</b> ดาวน์โหลดไฟล์สำรองเก็บไว้ก่อน</p><button class="btn ghost sm" data-act="rstbk">⬇ ดาวน์โหลดไฟล์สำรอง (.json)</button> <span id="rstbkok">${RST.bk?'<span class="badge b-ok">ดาวน์โหลดแล้ว</span>':''}</span>
+  <p class="sm" style="margin:0 0 6px"><b>ขั้นที่ 1</b> ดาวน์โหลดไฟล์สำรองเก็บไว้ก่อน</p><button class="btn ghost sm" data-act="rstbk">⬇ ดาวน์โหลดไฟล์สำรอง (.json)</button> <a class="btn ghost sm" href="#admin-backup">📂 เปิดดูไฟล์สำรอง</a> <span id="rstbkok">${RST.bk?'<span class="badge b-ok">ดาวน์โหลดแล้ว</span>':''}</span>
   <p class="sm" style="margin:14px 0 2px"><b>ขั้นที่ 2</b> เลือกข้อมูลที่จะล้าง</p>
   ${opt('bookings',`การจองและการเงินทั้งหมด (${DB.bookings.length} รายการ)`,'การจอง สลิป รูปกลุ่ม คิวไกด์ เบิกจ่าย โอนหมู่บ้าน นำส่งอุทยาน คืนเงิน สมุดบัญชี · รหัสจองเริ่มนับใหม่')}
   ${opt('logs','บันทึกการใช้งาน + แจ้งเตือน','บันทึกการใช้งานทั้งหมด และกล่องแจ้งเตือนของแอดมิน/ไกด์')}
@@ -1756,6 +1812,11 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
   bkst:el=>{bkF.status=el.dataset.k;render()},
   gtab:el=>{gTab=el.dataset.k;render()},
   gobk:el=>{Object.assign(bkF,{status:el.dataset.k,q:'',from:'',to:''});location.hash='admin-bookings'},
+  bkvtab:el=>{BKV.tab=el.dataset.k;BKV.q='';BKV.st='all';BKV.n=200;render()},
+  bkvclose:()=>{Object.assign(BKV,{d:null,name:'',tab:'bookings',q:'',st:'all',n:200});render()},
+  bkvmore:()=>{BKV.n+=300;render()},
+  bkvrow:el=>bkvDetail(el.dataset.id),
+  bkvcsv:()=>bkvCSV(),
   bkclear:()=>{Object.assign(bkF,{status:'all',q:'',from:addDays(today(),-15),to:today(),slip:''});render()},
   ntf:el=>{ntF=el.dataset.k;render()},
   confirmpay:async el=>{const b=byId(el.dataset.id);if(!await confirmBox('ยืนยันรับเงิน',`${b.code} · ${esc(b.name)}${needG(b)>1?` · ${b.people} คน <span class="badge b-blue">👥 ไกด์ ${needG(b)} คน</span>`:''}<br>ยอด <b>${baht(b.paidAmount||b.total)}</b>${b.payFee?` <span class="sm mut">(รวมค่าธรรมเนียม PayPal ${baht(b.payFee)})</span>`:''}${b.payChannel?`<br>ผ่าน ${(CH.find(x=>x[0]===b.payChannel)||[,'-'])[1]}`:''}${b.slipIssue?.length?`<br><span style="color:var(--red)">⚠ ระบบตรวจไม่ผ่าน: ${b.slipIssue.map(x=>esc(x.t)).join(' · ')}<br>ตรวจยอดเงินเข้าบัญชีจริงก่อนยืนยัน</span>`:b.slip&&!b.slipQr?'<br><span style="color:var(--warn)">⚠ อ่าน QR บนสลิปไม่ได้ — ตรวจยอดเงินเข้าบัญชีจริงก่อนยืนยัน</span>':''}${b.slip?'':'<br><span style="color:var(--warn)">⚠ ลูกค้ายังไม่ได้แนบหลักฐาน — ตรวจยอดเงินเข้าบัญชีก่อนยืนยัน</span>'}`))return;call('confirmPay',{id:b.id})},
@@ -1940,6 +2001,7 @@ async function slipQR(file){const jsQR=await loadJsQR();const url=URL.createObje
   finally{URL.revokeObjectURL(url)}}
 document.addEventListener('change',async e=>{
   const el=e.target,k=el.dataset.chg;
+  if(k==='bkvfile'){const f=el.files[0];if(f)bkvLoad(f);return}
   if(el.dataset.slip){const f=el.files[0];if(!f||!VB)return;if(slipDraft)URL.revokeObjectURL(slipDraft.url);const d={code:VB.booking.code,file:f,url:URL.createObjectURL(f),scanning:true,qr:'',info:null};slipDraft=d;setSlipBox();
     d.scan=slipQR(f).catch(()=>'').then(q=>{d.qr=q||'';d.info=parseSlipQr(d.qr);d.scanning=false;if(slipDraft===d)setSlipBox();return d.qr});return}
   if(el.dataset.up){const files=[...el.files];if(!files.length)return;const kind2=el.dataset.up;if(busy)return;busy=true;
@@ -1954,7 +2016,7 @@ document.addEventListener('change',async e=>{
     }finally{busy=false}}
   if(el.dataset.chimg){const f=el.files[0];if(!f)return;const k2=el.dataset.chimg;const d=await shrinkTo(f,1000,.9);const u=d&&await uploadImg(d);if(!u)return;chImgDraft[k2]=u;document.getElementById('chprev_'+k2).innerHTML=`<img src="${u}" style="max-width:160px;border-radius:8px;border:1px solid var(--line)"> <span class="sm mut">ยังไม่บันทึก</span>`;return}
   if(!k)return;
-  if(k==='bkstatus')bkF.status=el.value;else if(k==='bkfrom')bkF.from=el.value;else if(k==='bkto')bkF.to=el.value;else if(k==='bkq')bkF.q=el.value;else if(k==='bksort')bkF.sort=el.value;else if(k==='bkslip')bkF.slip=el.value;
+  if(k==='bkstatus')bkF.status=el.value;else if(k==='bkfrom')bkF.from=el.value;else if(k==='bkto')bkF.to=el.value;else if(k==='bkq')bkF.q=el.value;else if(k==='bksort')bkF.sort=el.value;else if(k==='bkslip')bkF.slip=el.value;else if(k==='bkvq'){BKV.q=el.value.trim();BKV.n=200}else if(k==='bkvst'){BKV.st=el.value;BKV.n=200}
   else if(k==='accfrom')acc.from=el.value;else if(k==='accto')acc.to=el.value;else if(k==='auf')auF=el.value;else if(k==='qdate')qDate=el.value||today();else if(k==='calfrom'){calR.from=el.value;if(calR.to<calR.from)calR.to=calR.from}else if(k==='calto')calR.to=el.value;
   else if(k==='jrfrom')jr.from=el.value;else if(k==='jrto')jr.to=el.value;else if(k==='jrtype')jr.type=el.value;else if(k==='jrq')jr.q=el.value.trim();else if(k==='pkfrom')pk.from=el.value;else if(k==='pkto')pk.to=el.value;
   else if(k==='reassign'){call('reassign',{id:el.dataset.id,guideId:el.value,slot:+el.dataset.slot||1});return}

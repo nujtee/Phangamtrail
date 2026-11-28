@@ -20,9 +20,9 @@ export const uid = () => crypto.randomUUID().replace(/-/g, '').slice(0, 12);
 
 /* ===== บทบาทและสิทธิ์ ===== */
 export const ROLES = {
-  superadmin: { label: 'ผู้ดูแลระบบสูงสุด', pages: ['dashboard', 'calendar', 'content', 'bookings', 'guides', 'fin', 'accounting', 'journal', 'payouts', 'park', 'refund', 'expense', 'close', 'payments', 'village', 'notifications', 'users', 'settings', 'audit'] },
-  admin: { label: 'ผู้ดูแลระบบ', pages: ['dashboard', 'calendar', 'content', 'bookings', 'guides', 'fin', 'accounting', 'journal', 'payouts', 'park', 'refund', 'expense', 'close', 'payments', 'village', 'notifications', 'settings', 'audit'] },
-  finance: { label: 'เจ้าหน้าที่บัญชี/การเงิน', pages: ['dashboard', 'calendar', 'bookings', 'fin', 'accounting', 'journal', 'payouts', 'park', 'refund', 'expense', 'close', 'payments', 'village', 'audit'] },
+  superadmin: { label: 'ผู้ดูแลระบบสูงสุด', pages: ['dashboard', 'calendar', 'content', 'bookings', 'guides', 'fin', 'accounting', 'journal', 'payouts', 'park', 'refund', 'expense', 'close', 'payments', 'village', 'notifications', 'users', 'settings', 'backup', 'audit'] },
+  admin: { label: 'ผู้ดูแลระบบ', pages: ['dashboard', 'calendar', 'content', 'bookings', 'guides', 'fin', 'accounting', 'journal', 'payouts', 'park', 'refund', 'expense', 'close', 'payments', 'village', 'notifications', 'settings', 'backup', 'audit'] },
+  finance: { label: 'เจ้าหน้าที่บัญชี/การเงิน', pages: ['dashboard', 'calendar', 'bookings', 'fin', 'accounting', 'journal', 'payouts', 'park', 'refund', 'expense', 'close', 'payments', 'village', 'backup', 'audit'] },
   guidemgr: { label: 'ผู้จัดการไกด์', pages: ['dashboard', 'calendar', 'bookings', 'guides', 'notifications', 'audit'] },
   staff: { label: 'เจ้าหน้าที่ประสานงาน', pages: ['dashboard', 'calendar', 'content', 'bookings', 'guides', 'notifications'] },
   guide: { label: 'ไกด์', pages: ['mytrips'] },
