@@ -240,6 +240,7 @@ tr.lrv td{opacity:.55}tr.lrv .ldesc{text-decoration:line-through}.ldesc{min-widt
 .rcpt{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:#fff}.todo{display:flex;flex-direction:column;gap:8px}.todo a{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px;text-decoration:none;color:inherit;background:#fff}.todo a:hover{border-color:var(--g2)}
 .promobox{background:#fff4d6;border:1px solid #f0c36d;color:#6d4a0c;border-radius:12px;padding:10px 12px;margin-bottom:10px}.promochips{margin:-2px 0 12px;font-size:14px;color:#6d4a0c}.promochips .chip{border:1px solid #f0c36d;background:#fff8e6;color:#6d4a0c;border-radius:999px;padding:5px 11px;margin:3px 2px;font:inherit;font-size:13px;cursor:pointer}
 .schip{display:inline-block;font-size:12px;line-height:1.5;border-radius:999px;padding:1px 8px;margin:3px 3px 0 0;white-space:nowrap}.schip.s0{background:#e8f5ec;color:#1d6b3a}.schip.s1{background:#fff4d6;color:#8a5a00}.schip.s2{background:#fde8d8;color:#a33c00}.schip.s3{background:#fde2e2;color:#b42318;font-weight:600}
+.spfix{margin-top:10px;padding:10px 12px;border:1px solid #f0c36d;background:#fff8e6;border-radius:12px;font-size:14px}.spfix .chip{border:1px solid var(--g);background:#fff;color:var(--g);border-radius:999px;padding:6px 12px;margin:4px 2px;font:inherit;font-size:14px;cursor:pointer}.spfix .chip:disabled{opacity:.4;cursor:default}.flash{animation:flash .9s}@keyframes flash{0%,100%{box-shadow:none}30%{box-shadow:0 0 0 4px #f0c36d}}
 </style>
 </head>
 <body>
@@ -1481,7 +1482,11 @@ function updSplit(){const f=document.querySelector('form[data-form=settings]');i
   const g=v('sp_guide'),vi=v('sp_village'),p=v('sp_park'),sum=g+vi+p,fee=v('groupFee'),pc=x=>sum?Math.round(x*100/sum):0;
   const bar=document.getElementById('spbar'),t=document.getElementById('spsum');if(!bar||!t)return;
   bar.innerHTML=sum?`<i style="flex:${g};background:var(--g)"></i><i style="flex:${vi};background:#e0a33a"></i><i style="flex:${p};background:#4f86c6"></i>`:'';
-  t.innerHTML=`ไกด์ ${pc(g)}% · หมู่บ้าน ${pc(vi)}% · อุทยาน ${pc(p)}% — รวม <b>${baht(sum)}</b> ${sum===fee?'<span style="color:#1d6b3a">= ค่าบริการต่อกลุ่ม ✓</span>':`<span style="color:var(--red)">≠ ค่าบริการต่อกลุ่ม ${baht(fee)} (ต่าง ${baht(Math.abs(fee-sum))})</span>`}`}
+  t.innerHTML=`ไกด์ ${pc(g)}% · หมู่บ้าน ${pc(vi)}% · อุทยาน ${pc(p)}% — รวม <b>${baht(sum)}</b> ${sum===fee?'<span style="color:#1d6b3a">= ค่าบริการต่อกลุ่ม ✓</span>':`<span style="color:var(--red)">≠ ค่าบริการต่อกลุ่ม ${baht(fee)} (ต่าง ${baht(Math.abs(fee-sum))})</span>`}`;
+  /* ค่าบริการกับสัดส่วนไม่เท่ากัน → ปุ่มลัดใส่ส่วนต่างให้ส่วนที่เลือก (ไม่เลือกแทนผู้ใช้ เพราะกระทบค่าไกด์/หมู่บ้าน/อุทยาน) */
+  const d=fee-sum,fx=document.getElementById('spfix'),gh=document.getElementById('gfhint'),P=[['sp_guide','ค่าไกด์',g],['sp_village','ส่วนกลางหมู่บ้าน',vi],['sp_park','ค่าอุทยาน',p]];
+  if(gh)gh.innerHTML=d?`<span style="color:var(--red)">⚠ สัดส่วนด้านล่างรวม ${baht(sum)} ยังไม่เท่ากับ ${baht(fee)} — <a href="#" data-act="spgo">ปรับสัดส่วน</a></span>`:'เปลี่ยนราคาแล้วต้องแบ่งสัดส่วนด้านล่างให้รวมเท่ากันด้วย';
+  if(fx)fx.innerHTML=d?`<div class="spfix"><b>${d>0?`เพิ่มอีก ${baht(d)}`:`ลดลง ${baht(-d)}`}</b> ให้ตรงกับค่าบริการ — ${d>0?'ใส่ส่วนที่เพิ่มใน':'หักออกจาก'}: ${P.map(([k,l,x])=>`<button type="button" class="chip" data-act="spfix" data-k="${k}" data-d="${d}"${x+d<0?' disabled':''}>${l} ${d>0?'+':'−'}${baht(Math.abs(d))}</button>`).join(' ')}<div class="sm mut" style="margin-top:4px">หรือพิมพ์ตัวเลขในช่องด้านบนเองก็ได้</div></div>`:''}
 document.addEventListener('input',e=>{if(e.target.form?.dataset.form==='settings'&&/^(sp_|groupFee)/.test(e.target.name||''))updSplit()});
 function pSettings(){setTimeout(updSplit,0);const s=DB.settings,sp=s.split,sumSp=+sp.guide+ +sp.village+ +sp.park,SL=slotList();
   const F=(n,l,v,u='',o={})=>`<div class="field"><label for="st_${n}">${l}</label><div class="inp"><input id="st_${n}" name="${n}" type="${o.t||'number'}" value="${esc(v??'')}"${o.t?'':' inputmode="numeric" min="0"'}>${u?`<span class="unit">${u}</span>`:''}</div>${o.hint?`<div class="hint">${o.hint}</div>`:''}</div>`;
@@ -1489,13 +1494,13 @@ function pSettings(){setTimeout(updSplit,0);const s=DB.settings,sp=s.split,sumSp
   return `<div class="hd"><h2>ตั้งค่าราคาและระบบ</h2></div>
   <form data-form="settings" class="set">
   <div class="card">${H('💰','ราคาและการชำระเงิน','ค่าบริการคิดต่อกลุ่ม · กลุ่มเกินจำนวนคนต่อไกด์ ใช้ไกด์ 2 คน')}
-   <div class="g" style="--c:4">${F('groupFee','ค่าบริการต่อกลุ่ม',s.groupFee,'บาท')}${F('maxGroup','จำนวนคนต่อกลุ่ม (ไกด์ 1 คน)',s.maxGroup,'คน',{hint:s.bigGroup?`เกินนี้ใช้ไกด์ 2 คน · รับได้สูงสุด ${(+s.maxGroup||6)*2} คน/กลุ่ม`:'เกินนี้ลูกค้าต้องจองเป็นกลุ่มใหม่'})}<div class="field"><label>กลุ่มใหญ่ (ไกด์ 2 คน)</label><select name="bigGroup"><option value="0"${s.bigGroup?'':' selected'}>ไม่รับ — กลุ่มละไม่เกิน ${+s.maxGroup||6} คน</option><option value="1"${s.bigGroup?' selected':''}>รับ ${(+s.maxGroup||6)+1}–${(+s.maxGroup||6)*2} คน (ไกด์ 2 คน)</option></select><div class="sm mut">ไม่รับ: เกิน ${+s.maxGroup||6} คนต้องจองกลุ่มใหม่</div></div>${F('extraGuideFee','ค่าไกด์เพิ่ม (ไกด์คนที่ 2)',s.extraGuideFee??700,'บาท',{hint:'ใช้เมื่อรับกลุ่มใหญ่ · บวกในยอดของกลุ่ม จ่ายให้ไกด์คนที่ 2'})}${F('payDeadlineMin','ชำระเงินภายใน',s.payDeadlineMin,'นาที',{hint:'เกินเวลา = หมดเวลาชำระเงิน คืนรอบให้ว่าง'})}</div></div>
+   <div class="g" style="--c:4">${F('groupFee','ค่าบริการต่อกลุ่ม',s.groupFee,'บาท',{hint:'<span id="gfhint">เปลี่ยนราคาแล้วต้องแบ่งสัดส่วนด้านล่างให้รวมเท่ากันด้วย</span>'})}${F('maxGroup','จำนวนคนต่อกลุ่ม (ไกด์ 1 คน)',s.maxGroup,'คน',{hint:s.bigGroup?`เกินนี้ใช้ไกด์ 2 คน · รับได้สูงสุด ${(+s.maxGroup||6)*2} คน/กลุ่ม`:'เกินนี้ลูกค้าต้องจองเป็นกลุ่มใหม่'})}<div class="field"><label>กลุ่มใหญ่ (ไกด์ 2 คน)</label><select name="bigGroup"><option value="0"${s.bigGroup?'':' selected'}>ไม่รับ — กลุ่มละไม่เกิน ${+s.maxGroup||6} คน</option><option value="1"${s.bigGroup?' selected':''}>รับ ${(+s.maxGroup||6)+1}–${(+s.maxGroup||6)*2} คน (ไกด์ 2 คน)</option></select><div class="sm mut">ไม่รับ: เกิน ${+s.maxGroup||6} คนต้องจองกลุ่มใหม่</div></div>${F('extraGuideFee','ค่าไกด์เพิ่ม (ไกด์คนที่ 2)',s.extraGuideFee??700,'บาท',{hint:'ใช้เมื่อรับกลุ่มใหญ่ · บวกในยอดของกลุ่ม จ่ายให้ไกด์คนที่ 2'})}${F('payDeadlineMin','ชำระเงินภายใน',s.payDeadlineMin,'นาที',{hint:'เกินเวลา = หมดเวลาชำระเงิน คืนรอบให้ว่าง'})}</div></div>
   <div class="card">${H('🎫','ค่าเข้าอุทยาน','ปรับให้ตรงกับอัตราจริงของอุทยาน')}
    <div class="g" style="--c:4">${F('er_ta','คนไทย',s.entryRates.ta,'บาท/คน')}${F('er_fa','ชาวต่างชาติ',s.entryRates.fa,'บาท/คน')}${F('vehicleFee','รถยนต์',s.vehicleFee??30,'บาท/คัน')}${F('motoFee','รถจักรยานยนต์',s.motoFee??20,'บาท/คัน')}</div>
    <input type="hidden" name="er_tc" value="${esc(s.entryRates.tc??0)}"><input type="hidden" name="er_fc" value="${esc(s.entryRates.fc??0)}"></div>
-  <div class="card">${H('🧮','การแบ่งสัดส่วนค่าบริการต่อกลุ่ม','รวมกันต้องเท่ากับค่าบริการต่อกลุ่ม')}
+  <div class="card" id="spcard">${H('🧮','การแบ่งสัดส่วนค่าบริการต่อกลุ่ม','รวมกันต้องเท่ากับค่าบริการต่อกลุ่ม')}
    <div class="g" style="--c:3">${F('sp_guide','<i class="dot" style="background:var(--g)"></i>ค่าไกด์',sp.guide,'บาท')}${F('sp_village','<i class="dot" style="background:#e0a33a"></i>ส่วนกลางหมู่บ้าน',sp.village,'บาท')}${F('sp_park','<i class="dot" style="background:#4f86c6"></i>ค่าอุทยาน',sp.park,'บาท')}</div>
-   <div class="spbar" id="spbar"></div><div class="sm" id="spsum"></div></div>
+   <div class="spbar" id="spbar"></div><div class="sm" id="spsum"></div><div id="spfix"></div></div>
   <div class="card">${H('⏰','รอบเวลาออกเดินทาง')}
    <div class="g" style="--c:4">${F('slotStart','เริ่มรอบแรก',s.slotStart,'',{t:'time'})}${F('slotEnd','รอบสุดท้าย',s.slotEnd,'',{t:'time'})}${F('slotStep','ห่างกันทุก',s.slotStep,'นาที',{hint:'ตั้งได้ 5–240 นาที'})}${F('tripHours','ระยะเวลาเดินป่า',s.tripHours,'ชม.')}</div>
    <div class="chips"><b>${SL.length} รอบ/วัน</b>${SL.slice(0,7).map(t=>`<span>${t}</span>`).join('')}${SL.length>8?'<em>…</em>':''}${SL.length>7?`<span>${SL[SL.length-1]}</span>`:''}</div></div>
@@ -1812,6 +1817,8 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
   bkst:el=>{bkF.status=el.dataset.k;render()},
   gtab:el=>{gTab=el.dataset.k;render()},
   gobk:el=>{Object.assign(bkF,{status:el.dataset.k,q:'',from:'',to:''});location.hash='admin-bookings'},
+  spfix:el=>{const f=document.querySelector('form[data-form=settings]'),i=f?.elements[el.dataset.k];if(!i)return;i.value=Math.max(0,(+i.value||0)+(+el.dataset.d||0));updSplit();i.classList.add('flash');setTimeout(()=>i.classList.remove('flash'),900)},
+  spgo:()=>document.getElementById('spcard')?.scrollIntoView({behavior:'smooth',block:'center'}),
   bkvtab:el=>{BKV.tab=el.dataset.k;BKV.q='';BKV.st='all';BKV.n=200;render()},
   bkvclose:()=>{Object.assign(BKV,{d:null,name:'',tab:'bookings',q:'',st:'all',n:200});render()},
   bkvmore:()=>{BKV.n+=300;render()},
@@ -2070,7 +2077,7 @@ document.addEventListener('submit',async e=>{
   if(kind==='gmsg'){const all=document.getElementById('gmall').checked,ids=[...f.querySelectorAll('input[name=gid]:checked')].map(x=>x.value);if(!all&&!ids.length)return toast('กรุณาเลือกไกด์อย่างน้อย 1 คน');if(await call('guideMessage',{all,ids,text:fd.text}))closeModal();return}
   if(kind==='linelink'){call('lineLinkSave',{lineLinkBy:'both',lineOa:fd.lineOa});return}
   if(kind==='receipt'){const p={...fd,image:rcptImg??(DB.settings.receipt||{}).image??''};if(await call('receiptSave',p)){rcptImg=null;setRcptBox()}return}
-  if(kind==='settings'){call('settingsSave',fd);return}
+  if(kind==='settings'){const sm=(+fd.sp_guide||0)+(+fd.sp_village||0)+(+fd.sp_park||0);if(sm!==(+fd.groupFee||0)){const c=document.getElementById('spcard');c?.scrollIntoView({behavior:'smooth',block:'center'});c?.classList.add('flash');setTimeout(()=>c?.classList.remove('flash'),1500);toast(`ยังบันทึกไม่ได้ — สัดส่วนรวม ${baht(sm)} ต้องเท่ากับค่าบริการ ${baht(+fd.groupFee||0)} (เลือกว่าจะใส่ส่วนต่างที่ไหน)`);return}call('settingsSave',fd);return}
   if(kind==='fset'){if(await call('acctSettings',fd))closeModal();return}
   if(kind==='fopen'){const n=v=>String(v||'').replace(/,/g,'').trim();if(await call('acctOpen',{bank:n(fd.bank),park:n(fd.park)||'0',note:fd.note}))closeModal();return}
   if(kind==='freset'){if(await call('acctReset',{confirm:fd.confirm}))closeModal();return}
