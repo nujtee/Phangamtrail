@@ -167,13 +167,13 @@ function promoConvert(db, pr) {
   const now = nowISO(), keys = L.filter(b => b.qn != null).map(qKey).sort(), cut = new Set(); let rf = 0, rfAmt = 0;
   L.forEach(b => {
     const G = gIds(b).map(id => gObj(db, id)).filter(Boolean); G.forEach(g => { notifyGuide(db, g, b, 'promo'); cut.add(g.id) });
-    const T = +b.total || 0, money = T > 0 && (b.status === 'paid' || !!b.slip), chk = b.status !== 'paid';
+    const P = b.status === 'paid' ? 0 : partSum(b), T = P || +b.total || 0, money = T > 0 && (b.status === 'paid' || !!b.slip), chk = b.status !== 'paid' && !(P && b.slip === b.partial[b.partial.length - 1].url);
     b.promo = { id: pr.id, name: pr.name, conv: true, was: T, at: now };
     Object.assign(b, { guideId: null, guide2Id: null, manual: false, rlock: [], qn: null, trip: 'free', expiresAt: null });
     (b.rreq || []).forEach(r => { if (r.st === 'pending') { r.st = 'cancelled'; r.endAt = now } });
     if (money) { // จ่ายแล้ว → คืนเงินเต็มจำนวน (การจองยังอยู่ เดินฟรี)
       if (chk) Object.assign(b, { status: 'paid', paidConfirmedBy: 'โปรโมชั่นเดินฟรี (รับสลิปไว้ — ยังไม่ได้ตรวจยอด)', paidConfirmedAt: now });
-      b.refund = { amt: T, keep: 'fund', keepAmt: 0, reason: `วันโปรโมชั่น "${pr.name}" — เดินฟรี ไม่มีไกด์`, to: '', st: 'pending', at: now, by: db.$actor.id, byName: db.$actor.name, auto: true, chk };
+      b.refund = { amt: T, ...(P ? { base: P } : {}), keep: 'fund', keepAmt: 0, reason: `วันโปรโมชั่น "${pr.name}" — เดินฟรี ไม่มีไกด์`, to: '', st: 'pending', at: now, by: db.$actor.id, byName: db.$actor.name, auto: true, chk };
       rf++; rfAmt += T; notifyCustomer(db, b, 'promo_refund');
     } else { // ยังไม่จ่าย → ยืนยันฟรีทันที
       Object.assign(b, { groupFee: 0, entryTotal: 0, vehicleFee: 0, motoFee: 0, vehicleTotal: 0, extraGuideFee: 0, extraGuideTotal: 0, total: 0, split: Object.fromEntries(Object.keys(b.split || {}).map(k => [k, 0])),
@@ -274,6 +274,7 @@ function notifyCustomer(db, b, kind) {
     refund_ok: ['ยกเลิกการจอง — อยู่ระหว่างคืนเงิน', `เรียน คุณ${b.name}\n\nการจอง ${b.code} ถูกยกเลิกแล้ว และอยู่ระหว่างโอนคืนเงินจำนวน ${baht(b.refund?.amt)}\nเหตุผล: ${b.refund?.reason || '-'}\nโอนคืนเข้า: ${b.refund?.to || '-'}\n\nเจ้าหน้าที่จะแจ้งทางอีเมลนี้อีกครั้งเมื่อโอนคืนเรียบร้อย\n\n${det}`],
     refunded: ['คืนเงินเรียบร้อยแล้ว ✅', `เรียน คุณ${b.name}\n\nเราโอนคืนเงินจำนวน ${baht(b.refund?.amt)} สำหรับการจอง ${b.code} เรียบร้อยแล้ว\nโอนเข้า: ${b.refund?.to || '-'}\nวันที่โอน: ${b.refund?.date ? fmtDate(b.refund.date) : '-'}${b.refund?.ref ? `\nเลขอ้างอิง: ${b.refund.ref}` : ''}\n\n${b.promo ? `การจองของคุณยังอยู่ เดินขึ้นฟรีได้ตามวันเวลาเดิม (วันโปรโมชั่น "${b.promo.name}" ไม่มีไกด์นำทาง)` : 'ขออภัยในความไม่สะดวก หวังว่าจะได้ต้อนรับในโอกาสหน้า'}\n\n${det}`],
     promo: ['ลงทะเบียนเดินขึ้นฟรีสำเร็จ ✅', `เรียน คุณ${b.name}\n\nการจอง ${b.code} ในวันโปรโมชั่น "${b.promo?.name || ''}" ได้รับการยืนยันแล้ว — ไม่มีค่าใช้จ่าย\n\n${det.replace(/\nยอดชำระ: .*$/, '\nค่าใช้จ่าย: ฟรี (โปรโมชั่น)')}\nสถานะ: ยืนยันแล้ว\n\nวันโปรโมชั่นไม่มีไกด์นำทาง กรุณาเดินตามเส้นทาง ดูแลความปลอดภัยของกลุ่ม และปฏิบัติตามกฎระเบียบอย่างเคร่งครัด\nกรุณามาถึงก่อนเวลาออกเดินทาง 15 นาที\nตรวจสอบการจองได้ที่ https://phangamtrail.com (เมนู "ตรวจสอบการจอง")`],
+    partial: ['ยอดเงินที่โอนไม่ครบ — กรุณาโอนเพิ่ม', `เรียน คุณ${b.name}\n\nยอดเงินที่โอนไม่ตรง กรุณาโอนให้ครบจำนวน\nการจอง ${b.code}: ได้รับแล้ว ${baht(partSum(b))} จากยอดที่ต้องชำระ ${baht(b.total)}\nกรุณาโอนเพิ่มอีก ${baht(r2(+b.total - partSum(b)))} แล้วแนบสลิปของการโอนครั้งใหม่ที่ ${SITE_URL} → เมนู "ตรวจสอบการจอง" (รหัสจอง ${b.code} + เบอร์โทรที่ใช้จอง)\nเมื่อได้รับครบ ระบบจะยืนยันการจองให้ทันที\n\n${det}`],
     promo_conv: ['เปลี่ยนเป็นวันเดินขึ้นฟรี — ไม่ต้องชำระเงิน', `เรียน คุณ${b.name}\n\nวันที่ ${fmtDate(b.date)} ถูกกำหนดเป็นวันโปรโมชั่น "${b.promo?.name || ''}" เดินขึ้นฟรี ไม่มีไกด์นำทาง\nการจอง ${b.code} ของคุณจึงเปลี่ยนเป็นเดินขึ้นฟรี — ไม่ต้องชำระเงิน และยืนยันการจองแล้ว (วัน เวลา จำนวนคนเหมือนเดิม)\nหากโอนเงินมาแล้ว กรุณาติดต่อเจ้าหน้าที่เพื่อรับเงินคืน\n\n${det.replace(/\nยอดชำระ: .*$/, '\nค่าใช้จ่าย: ฟรี (โปรโมชั่น)')}\n\nวันโปรโมชั่นไม่มีไกด์นำทาง กรุณาเดินตามเส้นทาง ดูแลความปลอดภัยของกลุ่ม และปฏิบัติตามกฎระเบียบอย่างเคร่งครัด`],
     promo_refund: ['เปลี่ยนเป็นวันเดินขึ้นฟรี — คืนเงินเต็มจำนวน', `เรียน คุณ${b.name}\n\nวันที่ ${fmtDate(b.date)} ถูกกำหนดเป็นวันโปรโมชั่น "${b.promo?.name || ''}" เดินขึ้นฟรี ไม่มีไกด์นำทาง\nการจอง ${b.code} ของคุณยังอยู่ เดินขึ้นได้ตามวันเวลาเดิมโดยไม่มีค่าใช้จ่าย และเราจะคืนเงิน ${baht(b.refund?.amt)} เต็มจำนวน\n\nกรุณากรอกบัญชีธนาคารหรือพร้อมเพย์สำหรับรับเงินคืนที่ ${SITE_URL} → เมนู "ตรวจสอบการจอง" (ใช้รหัสจอง ${b.code} และเบอร์โทรที่ใช้จอง)\nเจ้าหน้าที่จะแจ้งทางอีเมลนี้อีกครั้งเมื่อโอนคืนเรียบร้อย\n\n${det}\n\nวันโปรโมชั่นไม่มีไกด์นำทาง กรุณาเดินตามเส้นทาง ดูแลความปลอดภัยของกลุ่ม และปฏิบัติตามกฎระเบียบอย่างเคร่งครัด`],
     confirmed: ['การจองเสร็จสมบูรณ์ ✅', `เรียน คุณ${b.name}\n\nการชำระเงินได้รับการยืนยันแล้ว การจองของคุณเสร็จสมบูรณ์\n\n${det}\nสถานะ: ชำระแล้ว — จองสำเร็จ\n\nกรุณามาถึงจุดนัดพบก่อนเวลาออกเดินทาง 15 นาที\nตรวจสอบการจองได้ที่ https://phangamtrail.com (เมนู "ตรวจสอบการจอง")\nชำระแล้วไม่คืนเงินทุกกรณี · ขอเลื่อนวันได้โดยติดต่อเจ้าหน้าที่`],
@@ -395,7 +396,7 @@ function confirmPayment(db, b, how) {
   b.status = 'paid'; b.paidConfirmedBy = db.$actor?.name || 'ระบบอัตโนมัติ'; b.paidConfirmedAt = nowISO();
   const g = assignOnPay(db, b);
   notifyCustomer(db, b, 'confirmed');
-  notifyStaffLine(db, 'paid', `${b.code} · ${baht(b.paidAmount || b.total)} · ${how}\n${b.name} · ${b.people} คน · เดิน ${fmtDateS(b.date)} ${b.time} น.\nไกด์: ${g ? gNames(db, b) : 'ยังไม่มีไกด์ว่าง'}`, b.id);
+  notifyStaffLine(db, 'paid', `${b.code} · ${baht(b.paidAmount || b.total)} · ${how}${b.partial?.length ? ` (รวม ${b.partial.length + 1} สลิป)` : ''}${b.overpay?.amt ? `\n💸 ลูกค้าโอนเกิน ${baht(b.overpay.amt)} — ต้องคืนส่วนเกิน` : ''}\n${b.name} · ${b.people} คน · เดิน ${fmtDateS(b.date)} ${b.time} น.\nไกด์: ${g ? gNames(db, b) : 'ยังไม่มีไกด์ว่าง'}`, b.id);
   if (missingG(b)) notifyManagers(db, '⚠️ มีงานที่ยังไม่มีไกด์', `${b.code} · ${fmtDateS(b.date)} ${b.time} น. · ${b.people} คน${g ? ` · ยังขาดไกด์ ${missingG(b)} คน` : ''}`, b.id);
   log(db, 'confirm_payment', `${how} ${b.code} ${baht(b.paidAmount || b.total)}${b.payFee ? ` (รวมค่าธรรมเนียม PayPal ${baht(b.payFee)})` : ''} → ${g ? 'ไกด์ ' + gNames(db, b) : '(ยังไม่มีไกด์ว่าง)'}${missingG(b) && g ? ` (ยังขาดไกด์ ${missingG(b)} คน)` : ''}`);
   return g;
@@ -438,6 +439,10 @@ export function parseSlipQr(raw) {
 }
 const SLIP_QR_CH = ['bank', 'promptpay']; // ช่องทางที่ต้องเป็นสลิปธนาคารที่มี QR
 const slipRefOf = x => x.slipRef || parseSlipQr(x.slipQr)?.ref || '';
+/* ชำระบางส่วน (ผู้ใช้เลือก 29 พ.ย.): สลิปจริงที่ธนาคารยืนยันแต่ยอดไม่ครบ → เก็บไว้ใน b.partial แล้วให้ลูกค้าโอนเพิ่มส่วนที่ขาด · รวมครบ → ยืนยันอัตโนมัติ
+   โอนเกิน → ยืนยันได้ แจ้งหลังบ้าน (b.overpay) ให้คืนส่วนเกิน หรือเข้ากองทุน */
+export const partSum = b => r2((b.partial || []).reduce((a, x) => a + (+x.amt || 0), 0));
+const slipHit = (x, ref, qr, hash) => (ref && (slipRefOf(x) === ref || (x.partial || []).some(y => y.ref === ref))) || (qr && (x.slipQr === qr || (x.partial || []).some(y => y.qr === qr))) || (hash && (x.slipHash === hash || (x.partial || []).some(y => y.hash === hash)));
 /* บัญชีผู้รับในสลิป (ปิดบางหลัก เช่น xxx-x-x4197-x, 12xxxx3456, 08xxxxxx42) ตรงกับบัญชีของเราไหม: true/false, null = ไม่มีข้อมูล */
 function maskFits(mask, num) {
   const m = String(mask || '').replace(/[^0-9xX*]/g, '').replace(/[X*]/g, 'x'); if (!/\d/.test(m)) return null;
@@ -465,7 +470,8 @@ function slipValidate(db, p) {
   const pol = slipPol(db), rej = pol === 'reject', notSlip = SLIP_QR_CH.includes(p.channel) && !info;
   if (notSlip && pol !== 'review') throw new UserError(NOT_SLIP, 400, { rej: 'notslip' });
   const ref = info?.ref || '';
-  const dup = db.bookings.find(x => x !== b && x.slip && ((ref && slipRefOf(x) === ref) || (qr && x.slipQr === qr) || (hash && x.slipHash === hash))) || null;
+  if ((b.partial || []).some(y => (ref && y.ref === ref) || (qr && y.qr === qr) || (hash && y.hash === hash))) throw new UserError(`สลิปนี้แนบไว้แล้ว (ได้รับ ${baht(partSum(b))}) — ยอดเงินที่โอนยังไม่ครบ กรุณาโอนเพิ่มอีก ${baht(r2(+b.total - partSum(b)))} แล้วแนบสลิปของการโอนครั้งใหม่`, 400, { rej: 'dup' });
+  const dup = db.bookings.find(x => x !== b && (x.slip || x.partial?.length) && slipHit(x, ref, qr, hash)) || null;
   if (dup && pol !== 'review') throw new UserError(DUP_MSG, 400, { rej: 'dup', dupCode: dup.code });
   return { b, ch, qr, hash, info, ref, dup, notSlip, rej };
 }
@@ -486,7 +492,9 @@ export function publicState(db) {
 export function bookingView(b) {
   if (!b) return null;
   const k = ['id', 'code', 'date', 'time', 'people', 'pax', 'groupFee', 'entryTotal', 'entryRates', 'paidConfirmedAt', 'vehicles', 'vehicleFee', 'motos', 'motoFee', 'vehicleTotal', 'guidesNeeded', 'extraGuideFee', 'extraGuideTotal', 'total', 'status', 'expiresAt', 'payChannel', 'paidAmount', 'payFee', 'cancelReason', 'expired', 'name', 'createdAt'];
-  const o = {}; k.forEach(x => o[x] = b[x]); o.slip = !!b.slip; if (b.promo) { o.promo = b.promo.name; if (b.promo.conv) o.promoConv = true } if (b.status === 'pending' && b.slip && b.slipIssue?.length) { const c = b.slipIssue.map(x => x.c).filter(Boolean); if (c.length) o.slipIssue = c } if (b.refund) o.refund = { amt: b.refund.amt, st: b.refund.st, date: b.refund.date || null, toSet: !!b.refund.to, conv: !!b.promo?.conv }; o.phone = b.phone.replace(/^(\d{3})\d+(\d{3})$/, '$1xxxx$2'); if (b.email) o.email = b.email.replace(/^(.{2})[^@]*(@.*)$/, '$1***$2'); return o;
+  const o = {}; k.forEach(x => o[x] = b[x]); o.slip = !!b.slip; if (b.promo) { o.promo = b.promo.name; if (b.promo.conv) o.promoConv = true }
+  if (b.status === 'pending' && b.partial?.length) { const P = partSum(b); o.part = { paid: P, need: +b.total, remain: r2(+b.total - P), waiting: b.slip === b.partial[b.partial.length - 1].url, n: b.partial.length } }
+  if (b.overpay?.amt) o.over = { amt: b.overpay.amt, st: b.overpay.st, toSet: !!b.overpay.to }; if (b.status === 'pending' && b.slip && b.slipIssue?.length) { const c = b.slipIssue.map(x => x.c).filter(Boolean); if (c.length) o.slipIssue = c } if (b.refund) o.refund = { amt: b.refund.amt, st: b.refund.st, date: b.refund.date || null, toSet: !!b.refund.to, conv: !!b.promo?.conv, auto: !!b.refund.auto }; o.phone = b.phone.replace(/^(\d{3})\d+(\d{3})$/, '$1xxxx$2'); if (b.email) o.email = b.email.replace(/^(.{2})[^@]*(@.*)$/, '$1***$2'); return o;
 }
 const safeUser = u => ({ id: u.id, no: u.no || null, username: u.username, name: u.name, email: u.email || '', phone: u.phone || '', role: u.role, guideId: u.guideId || null, active: u.active, line: !!u.lineUserId, lineEv: u.lineEv || null });
 export function adminState(db, actor) {
@@ -578,8 +586,8 @@ export const publicActions = {
   },
   refundTo(db, p) { // ลูกค้ากรอกบัญชีรับเงินคืน (การจองที่ถูกเปลี่ยนเป็นวันโปรโมชั่น)
     const code = String(p.code || '').trim().toUpperCase(), phone = String(p.phone || '').replace(/\D/g, '');
-    const b = db.bookings.find(x => x.code === code && x.phone === phone) || fail('ไม่พบการจอง'), r = b.refund;
-    if (!r || r.st !== 'pending' || !b.promo?.conv) fail('การจองนี้ไม่มีรายการรอคืนเงิน');
+    const b = db.bookings.find(x => x.code === code && x.phone === phone) || fail('ไม่พบการจอง'), r = b.refund?.st === 'pending' && b.refund.auto ? b.refund : b.overpay?.st === 'pending' ? b.overpay : null;
+    if (!r) fail('การจองนี้ไม่มีรายการรอคืนเงิน');
     const to = String(p.to || '').trim().slice(0, 200); if (to.length < 8) fail('กรุณากรอกชื่อธนาคาร ชื่อบัญชี และเลขบัญชี (หรือเบอร์พร้อมเพย์)');
     r.to = to; r.toAt = nowISO(); db.$actor = { id: '-', name: 'ลูกค้า (' + b.name + ')', role: 'public' };
     log(db, 'refund', `ลูกค้ากรอกบัญชีรับเงินคืน ${b.code}`); return { booking: bookingView(b) };
@@ -594,8 +602,7 @@ export const publicActions = {
   slipCheck(db, p) { const r = slipValidate(db, p); return { ok: true, skipVerify: !!(r.dup || r.notSlip) } }, // สลิปซ้ำ/ไม่ใช่สลิป → ไม่ต้องเสียโควตาตรวจกับธนาคาร // ตรวจก่อนอัปโหลด (เรียกจาก worker เท่านั้น)
   slip(db, p) { // p: {code, phone, channel, url, qr, hash, verify} — url ได้จากการอัปโหลดเข้า R2 แล้ว
     const { b, ch, qr, hash, info, ref, dup, notSlip, rej } = slipValidate(db, p);
-    const v = p.verify || null, need0 = p.channel === 'paypal' ? paypalCharge(db, b.total).charge : b.total;
-    if (rej && v?.ok && +v.amount > 0 && +v.amount < need0) throw new UserError(`ยอดเงินในสลิป ${baht(v.amount)} ไม่ตรงกับยอดที่ต้องชำระ ${baht(need0)} — กรุณาแนบสลิปที่ถูกต้อง หรือติดต่อเจ้าหน้าที่`, 400, { rej: 'short' });
+    const v = p.verify || null;
     b.slip = p.url; b.payChannel = p.channel; b.slipQr = qr || null; b.slipHash = hash || null; b.slipAt = nowISO(); b.slipRef = ref || null; b.slipBank = info ? (BANKS[info.bank] || info.bank) : null;
     if (p.channel === 'paypal') { const x = paypalCharge(db, b.total); b.paidAmount = x.charge; b.payFee = x.fee } else { b.paidAmount = b.total; b.payFee = 0 }
     // ผลตรวจ: ผ่านทุกข้อ + ช่องทางออโต้ → ยืนยันทันที / ไม่ผ่านข้อใด → รับสลิปไว้ สถานะ "รอตรวจสลิป" พร้อมเหตุผล (b.slipIssue) ให้เจ้าหน้าที่ตรวจ
@@ -603,12 +610,14 @@ export const publicActions = {
     const tOld = v?.ok && v.time && Date.parse(v.time) < Date.parse(b.createdAt) - 10 * 60e3, rOk = v?.ok ? recvMatch(db, v.recv) : null;
     b.slipVerify = v ? { ok: !!v.ok, provider: String(v.provider || 'SlipOK').slice(0, 20), amount: +v.amount || 0, ref: String(v.ref || '').slice(0, 80), msg: String(v.msg || '').slice(0, 200), at: nowISO(), time: v.time || null, recvOk: rOk, recv: (v.recv || []).filter(Boolean).join(' / ').slice(0, 80), recvName: String(v.recvName || '').slice(0, 80), old: !!tOld, dup: !!v.dup, notFound: !!v.notFound } : null;
     b.slipDup = dup ? dup.code : null;
+    const prior = partSum(b), amt = v?.ok ? r2(+v.amount || 0) : 0, sum = r2(prior + amt);
+    const clean = !!v?.ok && amt > 0 && !dup && rOk !== false && !tOld && !v.dup && SLIP_QR_CH.includes(p.channel); // สลิปจริง เข้าบัญชีเรา ธนาคารยืนยัน → นับเป็นเงินที่ได้รับ
     const I = [], add = (k, t, c) => I.push({ k, t, c: c || '' });
     if (dup) add('dup', `สลิปซ้ำกับการจอง ${dup.code}${dup.status === 'paid' ? ' (ชำระแล้ว)' : ''}`, 'สลิปนี้เคยถูกใช้กับการจองอื่นแล้ว');
     if (notSlip) qr ? add('notslip', 'QR ในรูปไม่ใช่ QR สลิปธนาคาร', 'รูปที่แนบไม่ใช่สลิปโอนเงินจากแอปธนาคาร') : add('noqr', 'อ่าน QR บนสลิปไม่ได้', 'ระบบอ่าน QR บนสลิปไม่ได้');
     if (v && !v.ok) { const bk = v.notFound || SLIP_CUST.includes(v.code); add(v.notFound || v.code === 'invalid_payload' ? 'fake' : v.code === 'slip_pending' ? 'wait' : 'sys', `${bk ? 'ตรวจกับธนาคารไม่ผ่าน' : 'ตรวจอัตโนมัติไม่ได้'}: ${b.slipVerify.msg}`, bk ? b.slipVerify.msg : '') }
     if (v?.ok) {
-      if (+v.amount < need) add('short', `ยอดในสลิป ${baht(v.amount)} ไม่ครบ ${baht(need)}`, `ยอดเงินในสลิป ${baht(v.amount)} ไม่ครบตามยอดที่ต้องชำระ ${baht(need)}`);
+      if (!clean && sum < need) add('short', `ยอดในสลิป ${baht(v.amount)} ไม่ครบ ${baht(r2(need - prior))}`, `ยอดเงินที่โอนไม่ตรง (${baht(v.amount)} จาก ${baht(r2(need - prior))}) กรุณาโอนให้ครบจำนวน`);
       if (rOk === false) add('recv', 'บัญชีผู้รับในสลิปไม่ตรงกับบัญชีของเรา', 'บัญชีผู้รับเงินในสลิปไม่ตรงกับบัญชีของเรา');
       if (tOld) add('old', 'สลิปโอนก่อนเวลาจอง (อาจเป็นสลิปเก่า)', 'สลิปโอนก่อนเวลาที่ทำการจอง');
       if (v.dup) add('vdup', `${b.slipVerify.provider} แจ้งว่าสลิปนี้เคยถูกตรวจแล้ว (อาจใช้ซ้ำกับที่อื่น)`, 'สลิปนี้เคยถูกใช้ที่อื่นแล้ว');
@@ -616,11 +625,20 @@ export const publicActions = {
     const hard = rej && I.find(x => SLIP_REJ[x.k]); if (hard) throw new UserError(SLIP_REJ[hard.k], 400, { rej: hard.k }); // โหมดปฏิเสธทุกกรณี (ยกเว้นธนาคารยังไม่ส่งข้อมูล/ระบบขัดข้อง)
     b.slipIssue = I.length ? I : null;
     db.$actor = { id: '-', name: 'ลูกค้า (' + b.name + ')', role: 'public' };
-    log(db, 'slip', `แนบหลักฐานการชำระ ${b.code} ผ่าน ${p.channel}${info ? ` (QR สลิปถูกต้อง · ${b.slipBank || '-'} · ref ${ref})` : qr ? ' (QR ไม่ใช่สลิปธนาคาร — ตรวจด้วยตา)' : ' (ไม่มี QR สลิป — ตรวจด้วยตา)'}${I.length ? ` · ⚠ ตรวจไม่ผ่าน: ${I.map(x => x.t).join(' · ')}` : ''}`);
+    if (clean && sum < need) { // ชำระบางส่วน → เก็บสลิปไว้ ให้ลูกค้าโอนเพิ่มส่วนที่ขาด
+      (b.partial = b.partial || []).push({ url: p.url, qr: qr || null, hash: hash || null, ref: ref || null, bank: b.slipBank, amt, at: b.slipAt, time: v.time || null });
+      b.paidAmount = sum; const remain = r2(need - sum);
+      log(db, 'slip', `แนบสลิป ${b.code} ยอด ${baht(amt)} (${b.slipBank || '-'} · ref ${ref}) — ยอดเงินที่โอนไม่ครบ: รวมได้รับ ${baht(sum)} จาก ${baht(need)} · ค้างโอนเพิ่ม ${baht(remain)}`);
+      notifyCustomer(db, b, 'partial');
+      return { booking: bookingView(b), verified: false, partial: { paid: sum, need, remain } };
+    }
+    if (clean && prior) b.paidAmount = b.total; // รวมหลายสลิปครบแล้ว
+    b.overpay = clean && sum > need ? { amt: r2(sum - need), st: 'pending', at: nowISO() } : null; // โอนเกิน → ยืนยันได้ แจ้งหลังบ้านคืนส่วนเกิน
+    log(db, 'slip', `แนบหลักฐานการชำระ ${b.code} ผ่าน ${p.channel}${info ? ` (QR สลิปถูกต้อง · ${b.slipBank || '-'} · ref ${ref})` : qr ? ' (QR ไม่ใช่สลิปธนาคาร — ตรวจด้วยตา)' : ' (ไม่มี QR สลิป — ตรวจด้วยตา)'}${clean && prior ? ` · รวม ${b.partial.length + 1} สลิป ${baht(sum)}` : ''}${b.overpay ? ` · โอนเกิน ${baht(b.overpay.amt)}` : ''}${I.length ? ` · ⚠ ตรวจไม่ผ่าน: ${I.map(x => x.t).join(' · ')}` : ''}`);
     if (ch.mode === 'auto' && v?.ok && !I.length) {
       db.$actor = { id: 'auto', name: 'ระบบอัตโนมัติ (ตรวจสลิป)', role: 'system' };
       confirmPayment(db, b, 'ยืนยันอัตโนมัติ (สลิปผ่านการตรวจ)');
-      return { booking: bookingView(b), verified: true };
+      return { booking: bookingView(b), verified: true, over: b.overpay?.amt || 0 };
     }
     notifyCustomer(db, b, 'slip');
     const why = I.length ? I.map(x => x.t).join(' · ') : ch.mode !== 'auto' ? 'ช่องทางนี้ตั้งให้เจ้าหน้าที่ตรวจเอง' : !v ? 'ตรวจอัตโนมัติไม่ได้' : '';
@@ -656,8 +674,12 @@ const parkDue = b => r2((+b.split?.park || 0) + (b.phold === 'fund' ? 0 : (+b.en
 const parkOpen = b => b.status === 'paid' && isDone(b) && !!b.lk?.done && !b.ppay; // จบงานหลังเปิดใช้สมุด และยังไม่นำส่ง
 const vilDue = b => b.refund ? (b.refund.keep === 'vil' ? r2(b.refund.keepAmt) : 0) : (b.status === 'paid' && isDone(b) ? +b.split?.village || 0 : 0); // ส่วนกลางหมู่บ้านที่ต้องโอน
 function factsOf(b) {
-  const F = {}; if ((b.status !== 'paid' && !b.refund) || (b.promo && !b.refund)) return F; // โปรโมชั่นเดินฟรี = ไม่มีเงินเข้า-ออก (ยกเว้นการจองเดิมที่จ่ายแล้ว → รับชำระ + คืนเงินเต็มจำนวน)
-  const T = +b.total || 0; F.pay = { bank: T, dep: T };
+  const F = {}, P0 = partSum(b);
+  if (b.status === 'pending' && P0 && !b.refund) { F.pay = { bank: P0, dep: P0 }; return F } // ชำระบางส่วน: เงินเข้าแล้ว รอลูกค้าโอนเพิ่ม (ครบแล้วกลับรายการนี้ ลงยอดเต็มแทน)
+  if ((b.status !== 'paid' && !b.refund) || (b.promo && !b.refund)) return F; // โปรโมชั่นเดินฟรี = ไม่มีเงินเข้า-ออก (ยกเว้นการจองเดิมที่จ่ายแล้ว → รับชำระ + คืนเงินเต็มจำนวน)
+  const T = b.refund?.base != null ? r2(b.refund.base) : +b.total || 0, O = r2(+b.overpay?.amt || 0);
+  F.pay = O ? { bank: r2(T + O), dep: T, ref: O } : { bank: T, dep: T }; // โอนเกิน → ส่วนเกินค้างคืนลูกค้า
+  if (O && b.overpay.st === 'paid') F.ovp = { ref: -O, bank: -O }; else if (O && b.overpay.st === 'fund') F.ovp = { ref: -O, fund: O };
   if (b.refund) { // ยกเลิกและคืนเงิน: รับล่วงหน้า → ค้างคืนลูกค้า (+ ส่วนที่ไม่คืน → หมู่บ้าน/กองทุน) · โอนคืนแล้ว → ธนาคารลด
     const R = r2(b.refund.amt), K = r2(T - R), kw = b.refund.keep === 'vil' ? 'vil' : 'fund';
     F.rfa = { dep: -T, ref: R, [kw]: K };
@@ -675,8 +697,8 @@ function factsOf(b) {
   const h = holdAmt(b); if (b.phold === 'fund' && h) F.hfund = { park: -h, fund: h };
   return F;
 }
-const KLAB = { pay: 'รับชำระ', done: 'จบงาน', g1: 'จ่ายไกด์', g2: 'จ่ายไกด์คนที่ 2', vil: 'โอนหมู่บ้าน', hfund: 'ค่าอุทยานเข้ากองทุน', rfa: 'อนุมัติคืนเงิน', rfp: 'โอนคืนเงิน' };
-const KTYPE = { pay: 'pay', done: 'done', g1: 'gpay', g2: 'gpay', vil: 'vpay', hfund: 'hold', rfa: 'rfa', rfp: 'rfp' };
+const KLAB = { ovp: 'เงินโอนเกิน', pay: 'รับชำระ', done: 'จบงาน', g1: 'จ่ายไกด์', g2: 'จ่ายไกด์คนที่ 2', vil: 'โอนหมู่บ้าน', hfund: 'ค่าอุทยานเข้ากองทุน', rfa: 'อนุมัติคืนเงิน', rfp: 'โอนคืนเงิน' };
+const KTYPE = { ovp: 'rfp', pay: 'pay', done: 'done', g1: 'gpay', g2: 'gpay', vil: 'vpay', hfund: 'hold', rfa: 'rfa', rfp: 'rfp' };
 export const ymNow = () => today().slice(0, 7);
 /* ยอดสิ้นเดือน (ตามวันที่ของรายการ) ของทุกกระเป๋า — จาก acct.mon (ผลรวมการเปลี่ยนแปลงรายเดือน) */
 export const walEnd = (A, ym) => { const o = Object.fromEntries(WAL.map(w => [w, 0])); for (const [m, d] of Object.entries(A?.mon || {})) if (m <= ym) WAL.forEach(w => o[w] = r2(o[w] + (d[w] || 0))); return o };
@@ -696,7 +718,8 @@ function post(db, e) {
 }
 function factEntry(db, k, b, g) {
   const how = { completed: 'จบงาน', noshow: 'ลูกค้าไม่มา', paidcancel: 'ลูกค้ายกเลิก (ไม่คืนเงิน)' }[b.trip] || 'จบงาน', l = g.lines;
-  if (k === 'pay') return { type: 'pay', ref: b.code, proof: b.slip || '', desc: `รับชำระ ${b.code} · ${b.people} คน · เดิน ${fmtDateS(b.date)} ${b.time}${b.payChannel ? ' · ' + (CH_LAB[b.payChannel] || b.payChannel) : ''}` };
+  if (k === 'pay') return { type: 'pay', ref: b.code, proof: b.slip || '', desc: `${b.status === 'pending' ? `รับชำระบางส่วน ${baht(l.bank)} จาก ${baht(b.total)} ·` : 'รับชำระ'} ${b.code} · ${b.people} คน · เดิน ${fmtDateS(b.date)} ${b.time}${b.payChannel ? ' · ' + (CH_LAB[b.payChannel] || b.payChannel) : ''}${b.partial?.length && b.status !== 'pending' ? ` · ${b.partial.length + 1} สลิป` : ''}${l.ref ? ` · โอนเกิน ${baht(l.ref)} (ค้างคืน)` : ''}` };
+  if (k === 'ovp') { const O = b.overpay || {}; return { type: 'rfp', ref: b.code, proof: O.proof || '', note: [O.date ? 'โอนวันที่ ' + fmtDate(O.date) : '', O.ref ? 'อ้างอิง ' + O.ref : ''].filter(Boolean).join(' · '), desc: O.st === 'fund' ? `เงินที่ลูกค้าโอนเกิน ${b.code} (${b.name}) ${baht(O.amt)} → กองทุนดำเนินงาน` : `คืนเงินที่ลูกค้าโอนเกิน ${b.code} (${b.name}) ${baht(O.amt)}` } }
   if (k === 'done') return { type: 'done', ref: b.code, desc: `${how} ${b.code} → ไกด์ ${baht(l.gd || 0)} · หมู่บ้าน ${baht(l.vil || 0)} · อุทยาน ${baht(l.park || 0)}${l.fund ? ` · กองทุน ${baht(l.fund)}` : ''}` };
   if (k === 'g1' || k === 'g2') { const po = k === 'g1' ? b.payout : b.payout2; return { type: 'gpay', ref: b.code, note: po?.ref ? 'อ้างอิงการโอน ' + po.ref : '', desc: `จ่ายค่าไกด์ ${gName(db, k === 'g1' ? b.guideId : b.guide2Id)} · ${b.code}${k === 'g2' ? ' (ไกด์คนที่ 2)' : ''}` } }
   if (k === 'vil') return { type: 'vpay', ref: b.vpay?.ref || '', desc: `โอนส่วนกลางหมู่บ้าน ${g.codes.length} กลุ่ม (${g.codes.slice(0, 6).join(', ')}${g.codes.length > 6 ? ' …' : ''})`, meta: { codes: g.codes.slice(0, 300) } };
@@ -754,7 +777,10 @@ export const adminActions = {
   cancelBooking(db, p) {
     need(db.$actor, 'cancel'); const b = byId(db, p.id), fr = !!b.promo && b.status === 'paid' && b.trip === 'free'; // โปรโมชั่นเดินฟรี ยกเลิกได้ทันที (คืนที่ว่าง)
     if (b.status !== 'pending' && !fr) fail('ยกเลิกได้เฉพาะรายการที่ยังไม่ชำระ (รายการที่ชำระแล้วใช้ “ลูกค้ายกเลิก”)');
-    b.status = 'cancelled'; b.cancelReason = 'ยกเลิกโดยเจ้าหน้าที่'; log(db, 'cancel', `ยกเลิก ${b.code}${fr ? ` (โปรโมชั่นเดินฟรี "${b.promo.name}")` : ''}`); return { msg: 'ยกเลิกแล้ว' };
+    const P = b.status === 'pending' && !b.refund ? partSum(b) : 0; // ยกเลิกระหว่างชำระบางส่วน → คืนเงินที่ลูกค้าโอนมาแล้ว
+    if (P) b.refund = { amt: P, base: P, keep: 'fund', keepAmt: 0, reason: 'ยกเลิกระหว่างชำระบางส่วน — คืนเงินที่ลูกค้าโอนมาแล้ว', to: '', st: 'pending', at: nowISO(), by: db.$actor.id, byName: db.$actor.name, auto: true };
+    b.status = 'cancelled'; b.cancelReason = 'ยกเลิกโดยเจ้าหน้าที่'; log(db, 'cancel', `ยกเลิก ${b.code}${fr ? ` (โปรโมชั่นเดินฟรี "${b.promo.name}")` : ''}${P ? ` · ลูกค้าโอนมาแล้ว ${baht(P)} → รอคืนเงิน` : ''}`); if (P) notifyCustomer(db, b, 'refund_ok');
+    return { msg: P ? `ยกเลิกแล้ว — ลูกค้าโอนมาแล้ว ${baht(P)} เข้ารายการคืนเงิน (บัญชี → คืนเงิน)` : 'ยกเลิกแล้ว' };
   },
   noshow(db, p) {
     const b = byId(db, p.id); if (!(can(db.$actor, 'tripAdmin') || ownTrip(db, b))) need(db.$actor, 'tripAdmin');
@@ -1261,6 +1287,18 @@ ${SITE_URL}/#admin-today`;
     Object.assign(r, { st: 'paid', date, ref: str(p.ref, 80), proof, paidAt: nowISO(), paidBy: db.$actor.id, paidByName: db.$actor.name });
     notifyCustomer(db, b, 'refunded'); log(db, 'refund', `โอนคืนเงินแล้ว ${b.code} ${baht(r.amt)}${r.ref ? ' อ้างอิง ' + r.ref : ''}`);
     return { msg: 'บันทึกการโอนคืนแล้ว — ส่งอีเมลแจ้งลูกค้า' };
+  },
+  overpayDone(db, p) { // โอนคืนส่วนที่ลูกค้าโอนเกินแล้ว
+    need(db.$actor, 'refundPay'); const b = byId(db, p.id), o = b.overpay; if (!o || o.st !== 'pending') fail('รายการนี้ไม่มีเงินโอนเกินรอคืน');
+    if (str(p.to, 200)) o.to = str(p.to, 200); if (!o.to) fail('กรุณาใส่บัญชี/พร้อมเพย์ที่โอนคืนลูกค้า');
+    const d = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : today();
+    Object.assign(o, { st: 'paid', date: d, ref: str(p.ref, 60), proof: str(p.proof, 300), by: db.$actor.id, byName: db.$actor.name, doneAt: nowISO() });
+    log(db, 'refund', `คืนเงินที่ลูกค้าโอนเกิน ${b.code} ${baht(o.amt)}`); return { msg: 'บันทึกการคืนส่วนเกินแล้ว' };
+  },
+  overpayKeep(db, p) { // ลูกค้าไม่รับคืน (เช่น ให้เป็นค่าบำรุง) → เข้ากองทุน
+    need(db.$actor, 'refundApprove'); const b = byId(db, p.id), o = b.overpay; if (!o || o.st !== 'pending') fail('รายการนี้ไม่มีเงินโอนเกินรอคืน');
+    Object.assign(o, { st: 'fund', note: str(p.note, 200), by: db.$actor.id, byName: db.$actor.name, doneAt: nowISO() });
+    log(db, 'refund', `เงินที่ลูกค้าโอนเกิน ${b.code} ${baht(o.amt)} → กองทุนดำเนินงาน${o.note ? ' (' + o.note + ')' : ''}`); return { msg: 'บันทึกเข้ากองทุนแล้ว' };
   },
   refundVoid(db, p) { // คืนเงินอัตโนมัติจากโปรโมชั่น แต่สลิปยังไม่ได้ตรวจ แล้วพบว่าไม่มีเงินเข้า → ไม่ต้องคืน (ยอดเป็น 0)
     need(db.$actor, 'refundApprove'); const b = byId(db, p.id), r = b.refund;
