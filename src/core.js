@@ -48,6 +48,8 @@ export const PERM = {
   acctClose: ['superadmin', 'finance'], // กระทบยอดธนาคาร · ปิดงวด
   refundApprove: ['superadmin', 'admin'], // ยกเลิกและคืนเงิน (กำหนดยอดคืน)
   refundPay: ['superadmin', 'admin', 'finance'], // โอนคืนแล้ว + แนบสลิป
+  checkin: ['superadmin', 'admin', 'finance', 'guidemgr', 'staff'], // กด "ผ่านการตรวจ" ในวันเดินป่า (เจ้าหน้าที่หลังบ้านทุกบทบาท ยกเว้นไกด์)
+  checkinUndo: ['superadmin', 'admin'], // ยกเลิกการกดผ่านการตรวจ (กดผิด)
 };
 const can = (actor, p) => !!actor && PERM[p].includes(actor.role);
 
@@ -782,8 +784,26 @@ export const adminActions = {
     b.status = 'cancelled'; b.cancelReason = 'ยกเลิกโดยเจ้าหน้าที่'; log(db, 'cancel', `ยกเลิก ${b.code}${fr ? ` (โปรโมชั่นเดินฟรี "${b.promo.name}")` : ''}${P ? ` · ลูกค้าโอนมาแล้ว ${baht(P)} → รอคืนเงิน` : ''}`); if (P) notifyCustomer(db, b, 'refund_ok');
     return { msg: P ? `ยกเลิกแล้ว — ลูกค้าโอนมาแล้ว ${baht(P)} เข้ารายการคืนเงิน (บัญชี → คืนเงิน)` : 'ยกเลิกแล้ว' };
   },
+  checkIn(db, p) { // เจ้าหน้าที่กด "ผ่านการตรวจ" เมื่อถึงวันเดินป่า → บันทึกว่าใครกด เวลาใด
+    need(db.$actor, 'checkin'); const b = byId(db, p.id);
+    if (b.status !== 'paid') fail('กดผ่านการตรวจได้เฉพาะการจองที่ชำระแล้ว/ยืนยันแล้ว');
+    if (['noshow', 'paidcancel'].includes(b.trip)) fail('การจองนี้บันทึกว่าลูกค้าไม่มา/ยกเลิกแล้ว');
+    if (b.date > today()) fail(`ยังไม่ถึงวันเดินป่า (${fmtDateS(b.date)}) — กดผ่านการตรวจได้ตั้งแต่วันเดินป่า`);
+    if (b.checked) fail(`ผ่านการตรวจแล้ว — โดย ${b.checked.byName} เวลา ${hhmm(b.checked.at)} น.`);
+    b.checked = { at: nowISO(), by: db.$actor.id, byName: db.$actor.name, role: db.$actor.role };
+    log(db, 'checkin', `ผ่านการตรวจ ${b.code} · ${b.name} · ${b.people} คน · เดิน ${fmtDateS(b.date)} ${b.time}${b.promo ? ' (เดินฟรี)' : b.guideId ? ' · ไกด์ ' + gNames(db, b) : ''}${b.date < today() ? ' — บันทึกย้อนหลัง' : ''}`);
+    return { msg: `${b.code} ผ่านการตรวจแล้ว` };
+  },
+  checkUndo(db, p) {
+    need(db.$actor, 'checkinUndo'); const b = byId(db, p.id), c = b.checked; if (!c) fail('รายการนี้ยังไม่ได้กดผ่านการตรวจ');
+    const why = str(p.reason, 200); if (!why) fail('กรุณาใส่เหตุผลที่ยกเลิก');
+    (b.checkLog ||= []).push({ ...c, undoAt: nowISO(), undoBy: db.$actor.name, why }); b.checked = null;
+    log(db, 'checkin', `ยกเลิกผ่านการตรวจ ${b.code} (เดิมกดโดย ${c.byName} ${hhmm(c.at)} น.) — ${why}`);
+    return { msg: 'ยกเลิกการผ่านการตรวจแล้ว' };
+  },
   noshow(db, p) {
     const b = byId(db, p.id); if (!(can(db.$actor, 'tripAdmin') || ownTrip(db, b))) need(db.$actor, 'tripAdmin');
+    if (b.checked) fail(`กลุ่มนี้ผ่านการตรวจแล้ว (โดย ${b.checked.byName} ${hhmm(b.checked.at)} น.) — ถ้ากดผิดให้ผู้ดูแลระบบยกเลิกการตรวจก่อน`);
     if (b.status !== 'paid' || b.trip !== 'assigned' || !b.guideId) fail('บันทึกลูกค้าไม่มาได้เฉพาะงานที่ชำระแล้วและยังไม่เริ่มเดินทาง');
     if (b.date > today()) fail('บันทึกลูกค้าไม่มาได้ตั้งแต่วันเดินป่าเป็นต้นไป');
     b.trip = 'noshow'; b.endedAt = nowISO(); b.closeNote = 'แจ้งโดย ' + db.$actor.name; gIds(b).forEach(id => moveToLast(db, id));
