@@ -228,6 +228,9 @@ export function availability(db, date, people) {
   };
 }
 
+// ที่ว่างของวัน โดยไม่นับการจอง b เอง (ใช้ตอนเปลี่ยนวัน/เวลา)
+function availWithout(db, b, date) { const i = db.bookings.indexOf(b); if (i >= 0) db.bookings.splice(i, 1); try { return availability(db, date, b.people) } finally { if (i >= 0) db.bookings.splice(i, 0, b) } }
+
 /* ===== แจ้งเตือน / log ===== */
 function log(db, action, detail) {
   const a = db.$actor;
@@ -279,6 +282,7 @@ function notifyCustomer(db, b, kind) {
     partial: ['ยอดเงินที่โอนไม่ครบ — กรุณาโอนเพิ่ม', `เรียน คุณ${b.name}\n\nยอดเงินที่โอนไม่ตรง กรุณาโอนให้ครบจำนวน\nการจอง ${b.code}: ได้รับแล้ว ${baht(partSum(b))} จากยอดที่ต้องชำระ ${baht(b.total)}\nกรุณาโอนเพิ่มอีก ${baht(r2(+b.total - partSum(b)))} แล้วแนบสลิปของการโอนครั้งใหม่ที่ ${SITE_URL} → เมนู "ตรวจสอบการจอง" (รหัสจอง ${b.code} + เบอร์โทรที่ใช้จอง)\nเมื่อได้รับครบ ระบบจะยืนยันการจองให้ทันที\n\n${det}`],
     promo_conv: ['เปลี่ยนเป็นวันเดินขึ้นฟรี — ไม่ต้องชำระเงิน', `เรียน คุณ${b.name}\n\nวันที่ ${fmtDate(b.date)} ถูกกำหนดเป็นวันโปรโมชั่น "${b.promo?.name || ''}" เดินขึ้นฟรี ไม่มีไกด์นำทาง\nการจอง ${b.code} ของคุณจึงเปลี่ยนเป็นเดินขึ้นฟรี — ไม่ต้องชำระเงิน และยืนยันการจองแล้ว (วัน เวลา จำนวนคนเหมือนเดิม)\nหากโอนเงินมาแล้ว กรุณาติดต่อเจ้าหน้าที่เพื่อรับเงินคืน\n\n${det.replace(/\nยอดชำระ: .*$/, '\nค่าใช้จ่าย: ฟรี (โปรโมชั่น)')}\n\nวันโปรโมชั่นไม่มีไกด์นำทาง กรุณาเดินตามเส้นทาง ดูแลความปลอดภัยของกลุ่ม และปฏิบัติตามกฎระเบียบอย่างเคร่งครัด`],
     promo_refund: ['เปลี่ยนเป็นวันเดินขึ้นฟรี — คืนเงินเต็มจำนวน', `เรียน คุณ${b.name}\n\nวันที่ ${fmtDate(b.date)} ถูกกำหนดเป็นวันโปรโมชั่น "${b.promo?.name || ''}" เดินขึ้นฟรี ไม่มีไกด์นำทาง\nการจอง ${b.code} ของคุณยังอยู่ เดินขึ้นได้ตามวันเวลาเดิมโดยไม่มีค่าใช้จ่าย และเราจะคืนเงิน ${baht(b.refund?.amt)} เต็มจำนวน\n\nกรุณากรอกบัญชีธนาคารหรือพร้อมเพย์สำหรับรับเงินคืนที่ ${SITE_URL} → เมนู "ตรวจสอบการจอง" (ใช้รหัสจอง ${b.code} และเบอร์โทรที่ใช้จอง)\nเจ้าหน้าที่จะแจ้งทางอีเมลนี้อีกครั้งเมื่อโอนคืนเรียบร้อย\n\n${det}\n\nวันโปรโมชั่นไม่มีไกด์นำทาง กรุณาเดินตามเส้นทาง ดูแลความปลอดภัยของกลุ่ม และปฏิบัติตามกฎระเบียบอย่างเคร่งครัด`],
+    resched: ['เปลี่ยนวันเดินป่าแล้ว', `เรียน คุณ${b.name}\n\nเจ้าหน้าที่ได้เปลี่ยนวันเดินป่าของการจอง ${b.code}\nจากเดิม: ${b.$old || '-'}\nเป็น: ${fmtDate(b.date)} เวลา ${b.time} น.\n\n${b.status === 'pending' ? `ยอดที่ต้องชำระเท่าเดิม ${baht(b.total)} — ชำระเงินและแนบสลิปได้ที่ ${SITE_URL} → เมนู "ตรวจสอบการจอง" (รหัสจอง ${b.code} + เบอร์โทรที่ใช้จอง)` : 'การชำระเงินเดิมยังใช้ได้ ไม่ต้องชำระเพิ่ม'}\nหากวันเวลาใหม่ไม่สะดวก กรุณาติดต่อเจ้าหน้าที่\n\n${det}`],
     confirmed: ['การจองเสร็จสมบูรณ์ ✅', `เรียน คุณ${b.name}\n\nการชำระเงินได้รับการยืนยันแล้ว การจองของคุณเสร็จสมบูรณ์\n\n${det}\nสถานะ: ชำระแล้ว — จองสำเร็จ\n\nกรุณามาถึงจุดนัดพบก่อนเวลาออกเดินทาง 15 นาที\nตรวจสอบการจองได้ที่ https://phangamtrail.com (เมนู "ตรวจสอบการจอง")\nชำระแล้วไม่คืนเงินทุกกรณี · ขอเลื่อนวันได้โดยติดต่อเจ้าหน้าที่`],
   }[kind];
   db.$notify.push({ id: uid(), at: nowISO(), guideId: null, custName: b.name, bookingId: b.id, channel: 'email', to: b.email, toLabel: b.email, subject: `[ผาแง่ม] ${T[0]} ${b.code}`, message: T[1], status: 'pending' });
@@ -818,19 +822,32 @@ export const adminActions = {
     log(db, 'paidcancel', `ลูกค้ายกเลิก ${b.code} (ไม่คืนเงิน) — ${G.length ? 'ไกด์ ' + gNames(db, b) + ' ได้ค่าไกด์ตามปกติ · ย้ายไปลำดับสุดท้าย' : 'ไม่มีไกด์ได้รับมอบหมาย'}`);
     return { msg: 'บันทึกการยกเลิกแล้ว' };
   },
-  reschedule(db, p) {
+  reschedOpts(db, p) { // รอบเวลาที่ว่างของวันใหม่ (ไม่นับการจองนี้เอง) — ใช้ในหน้าต่างเปลี่ยนวันเดินป่า
+    need(db.$actor, 'cancel'); const b = byId(db, p.id);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(p.date || '')) fail('วันที่ไม่ถูกต้อง');
+    return { av: availWithout(db, b, p.date), promo: !!promoOn(db, p.date) };
+  },
+  reschedule(db, p) { // เปลี่ยนวัน/เวลาเดินป่า: รอชำระเงิน หรือ ชำระแล้วที่ยังไม่เริ่มเดินทาง
     need(db.$actor, 'cancel'); const b = byId(db, p.id); if (b.promo) fail('การจองโปรโมชั่นเดินฟรีเลื่อนวันไม่ได้ — ยกเลิกแล้วให้ลูกค้าจองใหม่');
     if (promoOn(db, p.date)) fail('วันที่เลือกเป็นวันโปรโมชั่นเดินฟรี (ไม่มีไกด์) — เลื่อนการจองปกติมาวันนี้ไม่ได้');
-    if (b.status !== 'paid' || isLocked({ ...b, manual: false })) fail('เลื่อนวันได้เฉพาะงานที่ชำระแล้วและยังไม่เริ่มเดินทาง');
+    const pend = b.status === 'pending';
+    if (!pend && (b.status !== 'paid' || isLocked({ ...b, manual: false }))) fail('เปลี่ยนวันได้เฉพาะการจองที่รอชำระเงิน หรือชำระแล้วและยังไม่เริ่มเดินทาง');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(p.date || '') || !slotList(db).includes(p.time)) fail('กรุณาเลือกวันและเวลา');
     if (p.date < today()) fail('เลื่อนไปวันที่ผ่านมาแล้วไม่ได้');
     const od = b.date, ot = b.time; if (p.date === od && p.time === ot) return { msg: 'ไม่มีการเปลี่ยนแปลง' };
+    const force = p.force === true || p.force === '1', av = availWithout(db, b, p.date), sl = av.slots.find(x => x.t === p.time);
+    if (av.closed) fail(`วันที่ ${fmtDateS(p.date)} อยู่ในช่วงปิดรับจอง (${av.closed.name})`);
+    const full = !sl || sl.free <= 0;
+    if (full && !force) fail(av.tooFar ? `เกินระยะจองล่วงหน้า ${db.settings.bookAheadDays} วัน` : av.noGuide ? 'วันนั้นไม่มีไกด์ว่าง' : sl?.reason === 'lead' ? 'รอบนี้เลยเวลาจองแล้ว' : `เวลารอบนี้เต็ม กรุณาเลือกช่วงเวลาอื่น${sl?.reason && !/^(เต็ม|lead)$/.test(sl.reason) ? ` (${sl.reason})` : ''}`);
     const oldKey = qKey(b), oldIds = gIds(b), oldNames = gNames(db, b); b.date = p.date; b.time = p.time;
     if (b.manual && oldIds.some(id => guideBlocked(db, id, b.date, b.time, b.id, b))) b.manual = false;
     const ch = rerunFrom(db, [oldKey, qKey(b)].sort()[0]), mine = ch.find(c => c.b === b);
     oldIds.filter(id => hasGuide(b, id) && !(mine && !mine.old.includes(id))).forEach(id => { const g = gObj(db, id); if (g) notifyGuide(db, g, b, 'new') }); // ไกด์เดิม → แจ้งวันใหม่
-    log(db, 'reschedule', `เลื่อน ${b.code} ${fmtDateS(od)} ${ot} → ${fmtDateS(b.date)} ${b.time} · ไกด์ ${oldNames} → ${b.guideId ? gNames(db, b) : 'รอมอบหมาย'}${ch.length > 1 ? ` (จัดคิวใหม่อีก ${ch.length - 1} งาน)` : ''}`);
-    return { msg: 'เลื่อนวันแล้ว' };
+    (b.resched ||= []).push({ at: nowISO(), by: db.$actor.name, from: `${od} ${ot}`, to: `${b.date} ${b.time}`, force: full || undefined });
+    const mail = p.notify !== false && p.notify !== '0' && !!b.email;
+    if (mail) { b.$old = `${fmtDate(od)} เวลา ${ot} น.`; notifyCustomer(db, b, 'resched'); delete b.$old }
+    log(db, 'reschedule', `เลื่อน ${b.code} ${fmtDateS(od)} ${ot} → ${fmtDateS(b.date)} ${b.time}${pend ? ' (รอชำระเงิน)' : ` · ไกด์ ${oldNames || '-'} → ${b.guideId ? gNames(db, b) : 'รอมอบหมาย'}`}${full ? ' · ⚠ ซ้อนรอบที่เต็ม (เจ้าหน้าที่ยืนยัน)' : ''}${mail ? ' · แจ้งลูกค้าทางอีเมล' : ''}${ch.length > 1 ? ` (จัดคิวใหม่อีก ${ch.length - 1} งาน)` : ''}`);
+    return { msg: `เปลี่ยนวันเดินป่าเป็น ${fmtDateS(b.date)} ${b.time} น. แล้ว${mail ? ' · ส่งอีเมลแจ้งลูกค้าแล้ว' : ''}` };
   },
   tripStart(db, p) {
     const b = byId(db, p.id); if (!(can(db.$actor, 'tripAdmin') || ownTrip(db, b))) need(db.$actor, 'tripAdmin');

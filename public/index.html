@@ -247,6 +247,7 @@ tr.lrv td{opacity:.55}tr.lrv .ldesc{text-decoration:line-through}.ldesc{min-widt
 .lnk{background:none;border:0;padding:0 0 0 4px;color:#b42318;text-decoration:underline;font:inherit;cursor:pointer}
 .slot.ok{border:2px solid #2f9e5b;background:#f4fbf6}.slot.full{border:2px solid #d93025;background:#fff;cursor:not-allowed}.slot.full b,.slot.full span{color:#9aa0a6}
 .slot.ok.on{background:var(--g2);border-color:var(--g2)}.slotmsg{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#fdecea;color:#b42318;font-weight:600;border:1px solid #f5c2bd}
+.codelnk,.datelnk{background:none;border:0;padding:2px 0;font:inherit;color:#1d6b3a;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}.codelnk{font-weight:700}.codelnk:hover,.datelnk:hover{color:#0f4d27;text-decoration-style:solid}
 </style>
 </head>
 <body>
@@ -399,6 +400,31 @@ const ckOpen=b=>b.status==='paid'&&!['noshow','paidcancel'].includes(b.trip)&&b.
 const ckWhen=c=>bkkYmd(c.at)===today()?new Date(c.at).toLocaleTimeString('th-TH',{hour:'2-digit',minute:'2-digit'})+' น.':fmtDT(c.at);
 const ckHTML=b=>{const c=b.checked;if(c)return `<span class="ckd" title="กดเมื่อ ${fmtDT(c.at)}">✅ ผ่านการตรวจ ${ckWhen(c)} · ${esc(c.byName)}${can('checkinUndo')?` <button class="lnk" data-act="ckundo" data-id="${b.id}">ยกเลิก</button>`:''}</span>`;
   if(!ckOpen(b))return '';return can('checkin')?`<button class="btn sm ckbtn" data-act="checkin" data-id="${b.id}">ผ่านการตรวจ</button>`:'<span class="sm mut">ยังไม่ผ่านการตรวจ</span>'};
+/* ===== เปลี่ยนวัน/เวลาเดินป่า (กดรหัสจองหรือวันที่ในรายการจอง) ===== */
+const canRs=b=>can('cancel')&&!b.promo&&(b.status==='pending'||(b.status==='paid'&&!isLocked({...b,manual:false})));
+let RS=null;
+function rsHTML(b){return `<h3>เปลี่ยนวันเดินป่า ${esc(b.code)}</h3>
+  <p class="sm" style="margin:-4px 0 6px">${esc(b.name)} · ${esc(b.phone)} · <b>${b.people} คน</b> · ${stB(b)}<br>วันเดิม: <b>${fmtDate(b.date)} · ${b.time} น.</b>${gIds(b).length?` · ไกด์ ${esc(gNames(DB,b))}`:''}</p>
+  <p class="sm mut" style="margin:0 0 10px">${b.status==='pending'?'ยังไม่ชำระเงิน — ยอดเท่าเดิม ลูกค้าชำระและแนบสลิปได้ตามปกติ':'ชำระแล้ว — ไม่ต้องชำระเพิ่ม · ระบบจัดคู่ไกด์ใหม่ตามวันที่เดินจริงและแจ้งไกด์ให้'}</p>
+  <form data-form="reschedule" data-id="${b.id}">
+   <div class="field"><label>วันที่ใหม่</label><input type="date" name="date" value="${RS.date}" min="${today()}" data-chg="rsdate"></div>
+   <div class="field"><label>เวลาออกเดินทาง</label><div id="rsslots"><span class="mut sm">กำลังตรวจสอบรอบที่ว่าง…</span></div></div>
+   <label class="sm" style="display:flex;gap:8px;align-items:center;margin:4px 0 0"><input type="checkbox" name="notify" style="width:auto" ${b.email?'checked':'disabled'}> ส่งอีเมลแจ้งลูกค้า${b.email?` <span class="mut">(${esc(b.email)})</span>`:' <span class="mut">(ไม่มีอีเมล)</span>'}</label>
+   <div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ปิด</button><button class="btn" type="submit" id="rssave" disabled>บันทึกวันใหม่</button></div></form>`}
+function rsDraw(){const el=document.getElementById('rsslots');if(!el||!RS)return;const b=byId(RS.id),av=RS.av,sv=document.getElementById('rssave');
+  const same=t=>RS.date===b.date&&t===b.time;let h='';
+  if(!av)h='<span class="mut sm">กำลังตรวจสอบรอบที่ว่าง…</span>';
+  else if(RS.promo)h='<div class="slotmsg">วันนี้เป็นวันโปรโมชั่นเดินฟรี (ไม่มีไกด์) — เปลี่ยนการจองปกติมาวันนี้ไม่ได้</div>';
+  else if(av.closed)h=`<div class="slotmsg">วันนี้อยู่ในช่วงปิดรับจอง (${esc(av.closed.name)})</div>`;
+  else{const S=av.slots?.length?av.slots:slotList().map(t=>({t,free:0,reason:av.noGuide?'ไม่มีไกด์ว่าง':'เกินระยะจองล่วงหน้า'}));
+    h=`${av.noGuide?'<p class="sm" style="color:#a33c00;margin:0 0 6px">วันนั้นไม่มีไกด์ว่าง</p>':av.tooFar?'<p class="sm" style="color:#a33c00;margin:0 0 6px">เกินระยะจองล่วงหน้า</p>':''}<div class="slots">${S.map(x=>{const past=x.reason==='lead',full=!past&&x.free<=0&&!same(x.t),pick=!past&&(!full||RS.force);
+      return `<button type="button" class="slot ${past?'':full?'full':'ok'} ${RS.time===x.t?'on':''}" data-act="rsslot" data-t="${x.t}" ${past?'disabled':''}${full&&!RS.force?` aria-disabled="true" data-full="${esc(fullMsg(x.reason))}"`:''}><b>${x.t}</b><span>${same(x.t)?'รอบเดิม':past?'เลยเวลา':full?esc(/^(เต็มวัน|เหลือ)/.test(x.reason||'')?x.reason:'เต็ม'):'ว่าง'}</span></button>`}).join('')}</div>
+     <div id="rsmsg" class="slotmsg" role="alert" ${RS.msg?'':'hidden'}>${esc(RS.msg||'')}</div>
+     <label class="sm" style="display:flex;gap:8px;align-items:center;margin:8px 0 0"><input type="checkbox" data-chg="rsforce" style="width:auto" ${RS.force?'checked':''}> เลือกรอบที่เต็มได้ (ซ้อนรอบ — เจ้าหน้าที่ยืนยันเอง)</label>`}
+  el.innerHTML=h;if(sv)sv.disabled=!RS.time||same(RS.time)||!av||RS.promo||!!av.closed}
+async function rsLoad(){if(!RS)return;const want=RS.date;RS.av=null;RS.msg='';rsDraw();const r=await post('/api/admin/reschedOpts',{id:RS.id,date:want});if(!RS||RS.date!==want)return;
+  if(!r.ok){const el=document.getElementById('rsslots');if(el)el.innerHTML=`<div class="slotmsg">${esc(r.error||'โหลดรอบเวลาไม่สำเร็จ')}</div>`;return}
+  RS.av=r.av;RS.promo=r.promo;const b=byId(RS.id);if(RS.time&&RS.date!==b.date){const x=r.av.slots?.find(x=>x.t===RS.time);if(!x||x.free<=0)RS.time=null}rsDraw()}
 const trB=b=>b.status==='cancelled'?badge(['-','b-gray']):b.status==='pending'?badge(['รอชำระเงิน','b-gray']):badge(TR[b.trip]);
 
 /* ========== modal ========== */
@@ -796,14 +822,14 @@ const STF={all:()=>true,pending:b=>b.status==='pending'&&(!b.slip||partWait(b)),
     <label class="fctl"><span class="ic">🧾</span><select data-chg="bkslip" aria-label="ผลตรวจสลิป">${SLO.map(([k,l])=>`<option value="${k}" ${bkF.slip===k?'selected':''}>${l}${k?` (${scn[k]})`:''}</option>`).join('')}</select></label>
    </div></div>
   <div class="card"><div class="tbl-wrap"><table><tr><th>รหัส</th><th>วัน/เวลา</th><th>ผู้จอง</th><th class="num">คน</th><th class="num">ยอด</th><th>การชำระเงิน</th><th>ไกด์</th><th>การเดินทาง</th><th></th></tr>
-  ${L.map(b=>`<tr><td><b>${b.code}</b><div class="sm mut" style="white-space:nowrap">จอง ${fmtDateS(bkkYmd(b.createdAt))}</div></td><td style="white-space:nowrap">${fmtDateS(b.date)}<br><span class="mut sm">${b.time} น.</span></td>
+  ${L.map(b=>`<tr><td>${canRs(b)?`<button class="codelnk" data-act="reschedule" data-id="${b.id}" title="เปลี่ยนวันเดินป่า">${b.code}</button>`:`<b>${b.code}</b>`}<div class="sm mut" style="white-space:nowrap">จอง ${fmtDateS(bkkYmd(b.createdAt))}</div></td><td style="white-space:nowrap">${canRs(b)?`<button class="datelnk" data-act="reschedule" data-id="${b.id}" title="เปลี่ยนวันเดินป่า">${fmtDateS(b.date)} ✎</button>`:fmtDateS(b.date)}<br><span class="mut sm">${b.time} น.</span></td>
    <td>${esc(b.name)}<div class="sm mut">${esc(b.phone)}</div></td><td class="num">${b.people}<div class="sm mut" style="white-space:normal;min-width:90px">${paxText(b.pax||{})}</div></td><td class="num">${baht(b.total)}</td>
    <td>${stB(b)}${slipRejLine(b)}${b.slip?` <button class="btn ghost sm" data-act="slip" data-id="${b.id}">สลิป</button><div>${slipChips(b)}</div>${b.payChannel?`<div class="sm mut">ผ่าน ${(CH.find(x=>x[0]===b.payChannel)||[,'-'])[1]}${b.payFee?` · รับ ${baht(b.paidAmount)} (ค่าธรรมเนียม ${baht(b.payFee)})`:''}</div>`:''}`:''}
      ${b.status==='pending'&&can('confirmPay')?`<div style="margin-top:4px"><button class="btn sm" data-act="confirmpay" data-id="${b.id}">ยืนยันรับเงิน</button></div>`:''}
      ${b.status==='paid'&&b.promo?`<div class="sm mut">${esc(b.promo.name)}${b.promo.conv?' · เปลี่ยนจากการจองเดิม':''}</div>`:b.status==='paid'?`<div class="sm mut">${b.paidConfirmedBy==='ระบบอัตโนมัติ'?'⚡ ':''}โดย ${esc(b.paidConfirmedBy||'-')}</div><button class="btn ghost sm" style="margin-top:4px" data-act="receipt" data-id="${b.id}">🧾 ใบเสร็จ</button>`:''}</td>
    <td>${b.promo?'<span class="sm mut">🎉 โปรโมชั่น — ไม่มีไกด์</span>':b.status==='pending'?'<span class="sm mut">มอบหมายหลังชำระเงิน</span>':b.status!=='cancelled'&&can('assign')&&!isLocked({...b,manual:false})?[1,...(needG(b)>1?[2]:[])].map(sl=>{const cur=sl===2?b.guide2Id:b.guideId;return `${needG(b)>1?`<div class="sm mut" style="margin:${sl===2?'6px':'0'} 0 2px">${sl===2?'ไกด์คนที่ 2':'👥 ไกด์หลัก'}</div>`:''}<select data-chg="reassign" data-id="${b.id}" data-slot="${sl}" style="min-width:140px"><option value="">— อัตโนมัติตามคิว —</option>${ag.map(g=>`<option value="${g.id}" ${g.id===cur?'selected':''}>${g.priority}. ${esc(g.firstName)} ${esc(g.lastName)}</option>`).join('')}${rg.length?`<optgroup label="ไกด์สำรอง">${rg.map(g=>`<option value="${g.id}" ${g.id===cur?'selected':''}>${sTag(g)}. ${esc(g.firstName)} ${esc(g.lastName)}</option>`).join('')}</optgroup>`:''}</select>${!cur&&b.status==='paid'?`<div class="sm" style="color:var(--red)">ยังไม่มีไกด์${pendReq(b).length?` · รอไกด์สำรองตอบ (${esc(pendReq(b).map(r=>gName(DB,r.gid)).join(', '))})`:''}</div>`:''}`}).join(''):esc(gNames(DB,b))+(needG(b)>1?' <span class="badge b-blue">👥 2 ไกด์</span>':'')}</td>
    <td>${trB(b)}${photoLink(b)}<div style="margin-top:4px">${tripButtons(b,false)}${ckHTML(b)}</div>${(b.declined||[]).map(d=>`<div class="sm" style="color:var(--red)">✕ ${esc(gName(DB,d.guideId))} ไม่ว่าง: ${esc(d.reason)}</div>`).join('')}</td>
-   <td>${(b.status==='pending'||(b.promo&&b.status==='paid'&&b.trip==='free'))&&can('cancel')?`<button class="btn ghost sm" data-act="cancelbk" data-id="${b.id}">ยกเลิก</button>`:''}${b.status==='paid'&&!b.promo&&!isLocked({...b,manual:false})&&can('cancel')?`<button class="btn ghost sm" data-act="reschedule" data-id="${b.id}">เลื่อนวัน</button> <button class="btn ghost sm" data-act="paidcancel" data-id="${b.id}">ลูกค้ายกเลิก</button>`:''}${b.status==='paid'&&!b.promo&&!isLocked({...b,manual:false})&&can('refundApprove')?` <button class="btn ghost sm" data-act="rfapprove" data-id="${b.id}">ยกเลิกและคืนเงิน</button>`:''}${b.cancelReason?`<div class="sm mut">${esc(b.cancelReason)}</div>`:''}${b.refund?`<div class="sm">${b.refund.st==='paid'?'✓ คืนเงินแล้ว':'⏳ รอโอนคืน'} ${baht(b.refund.amt)}</div>`:''}</td></tr>`).join('')||`<tr><td colspan="9" class="empty">ไม่พบรายการ</td></tr>`}
+   <td>${b.status==='pending'&&canRs(b)?`<button class="btn ghost sm" data-act="reschedule" data-id="${b.id}">เปลี่ยนวัน</button> `:''}${(b.status==='pending'||(b.promo&&b.status==='paid'&&b.trip==='free'))&&can('cancel')?`<button class="btn ghost sm" data-act="cancelbk" data-id="${b.id}">ยกเลิก</button>`:''}${b.status==='paid'&&!b.promo&&!isLocked({...b,manual:false})&&can('cancel')?`<button class="btn ghost sm" data-act="reschedule" data-id="${b.id}">เปลี่ยนวัน</button> <button class="btn ghost sm" data-act="paidcancel" data-id="${b.id}">ลูกค้ายกเลิก</button>`:''}${b.status==='paid'&&!b.promo&&!isLocked({...b,manual:false})&&can('refundApprove')?` <button class="btn ghost sm" data-act="rfapprove" data-id="${b.id}">ยกเลิกและคืนเงิน</button>`:''}${b.cancelReason?`<div class="sm mut">${esc(b.cancelReason)}</div>`:''}${b.refund?`<div class="sm">${b.refund.st==='paid'?'✓ คืนเงินแล้ว':'⏳ รอโอนคืน'} ${baht(b.refund.amt)}</div>`:''}</td></tr>`).join('')||`<tr><td colspan="9" class="empty">ไม่พบรายการ</td></tr>`}
   </table></div></div>`;
 }
 
@@ -1860,10 +1886,8 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
   noshow:async el=>{const b=byId(el.dataset.id);if(!await confirmBox('ยืนยันลูกค้าไม่มา',`${b.code} · ${esc(b.name)} · ${fmtDate(b.date)} ${b.time}<br>ไม่คืนเงิน · ไกด์ ${esc(gNames(DB,b))} ยังได้ค่าไกด์${gIds(b).length>1?'ตามส่วนของแต่ละคน รวม':''} <b>${baht(gTotal(b))}</b> และจะถูกย้ายไปต่อท้ายคิว`,'ยืนยันลูกค้าไม่มา','warn'))return;call('noshow',{id:b.id})},
   paidcancel:async el=>{const b=byId(el.dataset.id),g=gIds(b).length;
     if(!await confirmBox('ลูกค้ายกเลิก (ไม่คืนเงิน)',`${b.code} · ${esc(b.name)} · ${fmtDate(b.date)} ${b.time}<br>ไม่คืนเงิน · ${g?`ไกด์ ${esc(gNames(DB,b))} ได้ค่าไกด์ <b>${baht(gTotal(b))}</b> ย้ายไปต่อท้ายคิว และว่างรับงานอื่นในเวลานั้นได้`:'<span style="color:var(--red)">ยังไม่มีไกด์ได้รับมอบหมาย — ค่าไกด์จะไม่ถูกจ่ายให้ใคร</span>'}`,'ยืนยันการยกเลิก','red'))return;call('paidcancel',{id:b.id})},
-  reschedule:el=>{const b=byId(el.dataset.id);openModal(`<h3>เลื่อนวันเดินป่า ${b.code}</h3><p class="sm mut">ชำระแล้วไม่คืนเงิน แต่เลื่อนวันได้ · ระบบจะจัดคู่ไกด์ใหม่ตามวันที่เดินจริง</p>
-    <form data-form="reschedule" data-id="${b.id}"><div class="grid2"><div class="field"><label>วันที่ใหม่</label><input type="date" name="date" value="${b.date}" min="${today()}"></div>
-    <div class="field"><label>เวลา</label><select name="time">${slotList().map(t=>`<option ${t===b.time?'selected':''}>${t}</option>`).join('')}</select></div></div>
-    <div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ยกเลิก</button><button class="btn" type="submit">บันทึกการเลื่อนวัน</button></div></form>`)},
+  reschedule:el=>{const b=byId(el.dataset.id);if(!b)return;if(!canRs(b)){toast('การจองนี้เปลี่ยนวันไม่ได้');return}RS={id:b.id,date:b.date,time:b.time,av:null,force:false,msg:''};openModal(rsHTML(b));rsLoad()},
+  rsslot:el=>{if(!RS)return;if(el.dataset.full){RS.msg='⛔ '+el.dataset.full;rsDraw();const m=document.getElementById('rsmsg');if(m){m.classList.remove('flash');void m.offsetWidth;m.classList.add('flash')}return}RS.time=el.dataset.t;RS.msg='';rsDraw()},
   sliprej:el=>{const b=byId(el.dataset.id);openModal(`<h3>สลิปที่ถูกปฏิเสธ ${esc(b.code)}</h3><p class="sm mut" style="margin-top:-4px">${esc(b.name)} · ${esc(b.phone)} — ระบบไม่รับสลิปเหล่านี้ (ไม่ได้เก็บรูป)</p><div class="tbl-wrap"><table class="sm"><tr><th>เวลา</th><th>เหตุผล</th></tr>${[...(b.slipRej||[])].reverse().map(r=>`<tr><td style="white-space:nowrap">${fmtDT(r.at)}</td><td><b>${esc(SRK[r.k]||r.k)}</b>${r.dup?` · ซ้ำกับ ${esc(r.dup)}`:''}<div class="mut">${esc(r.t||'')}</div></td></tr>`).join('')}</table></div><div class="mact"><button class="btn ghost" data-act="mcancel">ปิด</button></div>`)},
   slip:el=>{const b=byId(el.dataset.id);openModal(`<h3>หลักฐานการชำระ ${b.code}</h3><div style="margin:-4px 0 8px">${slipChips(b)}</div>${slipRejLine(b)}${partList(b)}${slipNote(b)}<img class="slipimg" src="${b.slip}"><div class="mact"><a class="btn ghost" href="${b.slip}" target="_blank" rel="noopener" style="text-decoration:none">เปิดรูปเต็ม</a><button class="btn ghost" data-act="mcancel">ปิด</button></div>`)},
   cancelbk:async el=>{const b=byId(el.dataset.id);if(!await confirmBox('ยกเลิกการจอง?',`${b.code} · ${esc(b.name)} · ${fmtDate(b.date)} ${b.time}`,'ยกเลิกการจอง','red'))return;call('cancelBooking',{id:b.id})},
@@ -2041,6 +2065,8 @@ async function slipQR(file){const jsQR=await loadJsQR();const url=URL.createObje
   finally{URL.revokeObjectURL(url)}}
 document.addEventListener('change',async e=>{
   const el=e.target,k=el.dataset.chg;
+  if(k==='rsdate'){if(RS&&el.value&&el.value!==RS.date){RS.date=el.value;rsLoad()}return}
+  if(k==='rsforce'){if(RS){RS.force=el.checked;RS.msg='';rsDraw()}return}
   if(k==='bkvfile'){const f=el.files[0];if(f)bkvLoad(f);return}
   if(el.dataset.slip){const f=el.files[0];if(!f||!VB)return;if(slipDraft)URL.revokeObjectURL(slipDraft.url);const d={code:VB.booking.code,file:f,url:URL.createObjectURL(f),scanning:true,qr:'',info:null};slipDraft=d;setSlipBox();
     d.scan=slipQR(f).catch(()=>'').then(q=>{d.qr=q||'';d.info=parseSlipQr(d.qr);d.scanning=false;if(slipDraft===d)setSlipBox();return d.qr});return}
@@ -2102,7 +2128,7 @@ document.addEventListener('submit',async e=>{
   if(kind==='season'){const k=fd.kind==='date'?'date':'month';if(await call('seasonSave',{id:f.dataset.id||'',name:fd.name,kind:k,from:k==='date'?fd.dfrom:fd.mfrom,to:k==='date'?fd.dto:fd.mto,active:!!fd.active}))closeModal();return}
   if(kind==='payments'){const p={...fd,slipPolicy:['reject','review'].includes(fd.slipPolicy)?fd.slipPolicy:'mixed'};['bank','promptpay','paypal','alipay','truemoney'].forEach(k=>p[k+'_on']=!!fd[k+'_on']);p.paypal_passFee=!!fd.paypal_passFee;
     for(const k in chImgDraft)p[k+'_image']=chImgDraft[k];if(await call('paymentsSave',p))chImgDraft={};return}
-  if(kind==='reschedule'){if(await call('reschedule',{id:f.dataset.id,date:fd.date,time:fd.time}))closeModal();return}
+  if(kind==='reschedule'){if(!RS||!RS.time)return toast('กรุณาเลือกเวลา');if(await call('reschedule',{id:f.dataset.id,date:RS.date,time:RS.time,force:RS.force,notify:!!f.querySelector('[name=notify]')?.checked})){closeModal();RS=null}return}
   if(kind==='guide'){const R=fd.gtype==='reserve';if(await call('guideSave',{...fd,id:f.dataset.id||'',active:!!fd.active,createAcct:!!fd.createAcct,reserve:R,priority:R?'':fd.order,rOrder:R?fd.order:''}))closeModal();return}
   if(kind==='rset'){if(await call('reserveSettings',{...fd,rotate:!!fd.rotate,countPre:!!fd.countPre,notifyEmpty:!!fd.notifyEmpty}))closeModal();return}
   if(kind==='rpre'){if(await call('reservePre',{id:f.dataset.id,from:fd.from,to:fd.to||fd.from}))closeModal();return}
