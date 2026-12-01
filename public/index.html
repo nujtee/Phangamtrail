@@ -248,6 +248,13 @@ tr.lrv td{opacity:.55}tr.lrv .ldesc{text-decoration:line-through}.ldesc{min-widt
 .slot.ok{border:2px solid #2f9e5b;background:#f4fbf6}.slot.full{border:2px solid #d93025;background:#fff;cursor:not-allowed}.slot.full b,.slot.full span{color:#9aa0a6}
 .slot.ok.on{background:var(--g2);border-color:var(--g2)}.slotmsg{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#fdecea;color:#b42318;font-weight:600;border:1px solid #f5c2bd}
 .codelnk,.datelnk{background:none;border:0;padding:2px 0;font:inherit;color:#1d6b3a;cursor:pointer;text-align:left;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}.codelnk{font-weight:700}.codelnk:hover,.datelnk:hover{color:#0f4d27;text-decoration-style:solid}
+.rchart{display:flex;align-items:stretch;gap:6px;height:250px;padding:26px 2px 0;border-bottom:1px solid #e4e4e0}.rcol{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.rcol .rv{font-size:12px;font-weight:700;color:#1d6b3a;white-space:nowrap;margin-bottom:3px;line-height:1.1}.rcol .rv.z{color:#b0b5ae;font-weight:500}.rcol .rvk{display:none}
+.rcol .rb{width:72%;max-width:58px;background:#9fd1b1;border-radius:6px 6px 0 0;transition:height .3s}.rcol.cur .rb{background:#1d6b3a}.rcol:hover .rb{background:#2f8a52}
+.rcol .rl{height:38px;margin-bottom:-40px;padding-top:6px;font-size:12px;color:#55605a;text-align:center;line-height:1.15;white-space:nowrap}.rcol .rl small{display:block;font-size:10.5px;color:#8a938d}.rcol.cur .rl{color:#1d6b3a;font-weight:700}
+.rchart{margin-bottom:42px}
+@media (max-width:820px){.rcol .rvf{display:none}.rcol .rvk{display:inline}.rcol .rv{font-size:11px}.rchart{gap:3px}.rcol .rl{white-space:normal;font-size:10.5px}.rcol .rl small{display:none}}
+@media (max-width:480px){.rcol .rv{font-size:9.5px}.rcol .rl{font-size:10px}.rcol .rl small{display:none}}
 </style>
 </head>
 <body>
@@ -757,6 +764,22 @@ async function fillSlipQuota(){const el=document.getElementById('esq');if(!el)re
   const show=v=>{const e=document.getElementById('esq');if(!e||!v)return;e.innerHTML=!v.provider?'<span style="color:var(--warn)">ยังไม่ได้เชื่อม EasySlip</span>':v.error?`<span style="color:var(--red)">${esc(v.provider)}: ${esc(v.error)}</span>`:v.provider==='EasySlip'?(v.remaining!=null?`EasySlip เหลือ <b style="color:${+v.remaining<50?'var(--red)':'#1d6b3a'}">${(+v.remaining).toLocaleString()}</b>${v.max!=null?'/'+(+v.max).toLocaleString():''}`:`EasySlip ใช้ไป ${(+v.used||0).toLocaleString()}`):`ตรวจผ่าน ${esc(v.provider)}`};
   if(slipQ.v&&Date.now()-slipQ.t<300e3)return show(slipQ.v);
   const r=await api('/api/admin/slipquota');if(r.ok){slipQ={t:Date.now(),v:r};show(r)}}
+/* ===== กราฟแท่งรายได้ (นับตามวันที่ลูกค้าชำระเงิน · 1 แท่ง = 1 สัปดาห์/เดือน/ปี) ===== */
+let rc={mode:'month',off:0};
+const payDay=b=>bkkYmd(b.partial?.[0]?.at||b.slipAt||b.paidConfirmedAt||b.createdAt); // วันที่ลูกค้าโอน (แนบสลิปครั้งแรก) · ไม่มีสลิป = วันที่ยืนยันรับเงิน
+const payNet=b=>b.status==='paid'?+b.total||0:b.refund?Math.max(0,(b.refund.base!=null?+b.refund.base:+b.total||0)-(+b.refund.amt||0)):0; // ชำระแล้ว = ยอดจอง · ยกเลิกแล้วคืนเงิน = ส่วนที่ไม่ได้คืน
+const bahtK=v=>v>=1e6?'฿'+(v/1e6).toFixed(v>=1e7?0:1).replace(/\.0$/,'')+'M':v>=1e4?'฿'+(v/1e3).toFixed(v>=1e5?0:1).replace(/\.0$/,'')+'k':baht(v);
+function revChart(){const t=today(),P=DB.bookings.filter(b=>(b.status==='paid'||b.refund)&&!b.promo&&payNet(b)>0).map(b=>({d:payDay(b),v:payNet(b)}));
+  let B=[],title='',nav=true,canNext=rc.off<0;
+  if(rc.mode==='week'){const cur=weekRange(t)[0],end=addDays(cur,rc.off*84);for(let i=11;i>=0;i--){const a=addDays(end,-7*i),z=addDays(a,6);B.push({a,z,lab:`${+a.slice(8)} ${new Date(a+'T00:00:00').toLocaleDateString('th-TH',{month:'short'})}`,sub:`–${+z.slice(8)}${z.slice(5,7)!==a.slice(5,7)?' '+new Date(z+'T00:00:00').toLocaleDateString('th-TH',{month:'short'}):''}`,cur:a===cur})}title=`${fmtDateS(B[0].a)} – ${fmtDateS(B[11].z)}`}
+  else if(rc.mode==='month'){const y=+t.slice(0,4)+rc.off;for(let m=1;m<=12;m++){const[a,z]=monthRange(`${y}-${pad(m)}-01`);B.push({a,z,lab:new Date(y,m-1,1).toLocaleDateString('th-TH',{month:'short'}),cur:t>=a&&t<=z})}title=`ปี ${y+543}`}
+  else{nav=false;const ys=P.map(x=>+x.d.slice(0,4)),y1=+t.slice(0,4),y0=Math.min(y1,...ys);for(let y=Math.max(y0,y1-9);y<=y1;y++)B.push({a:`${y}-01-01`,z:`${y}-12-31`,lab:String(y+543),cur:y===y1});title=B.length>1?`ปี ${B[0].lab} – ${B[B.length-1].lab}`:`ปี ${B[0].lab}`}
+  B.forEach(x=>{const L=P.filter(p=>p.d>=x.a&&p.d<=x.z);x.v=L.reduce((s,p)=>s+p.v,0);x.n=L.length});
+  const mx=Math.max(1,...B.map(x=>x.v)),tot=B.reduce((s,x)=>s+x.v,0),nG=B.reduce((s,x)=>s+x.n,0);
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px"><h3 style="margin:0">📊 กราฟรายได้</h3><div class="tabs">${[['week','รายสัปดาห์'],['month','รายเดือน'],['year','รายปี']].map(([k,l])=>`<button data-act="rcmode" data-k="${k}" class="${rc.mode===k?'on':''}">${l}</button>`).join('')}</div></div>
+   <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:4px 0 2px">${nav?`<span class="row" style="gap:6px;align-items:center"><button class="btn ghost sm" data-act="rcnav" data-d="-1" aria-label="ก่อนหน้า">‹</button><b>${title}</b><button class="btn ghost sm" data-act="rcnav" data-d="1" ${canNext?'':'disabled'} aria-label="ถัดไป">›</button></span>`:`<b>${title}</b>`}<span class="sm">รวม <b style="color:var(--g);font-size:16px">${baht(tot)}</b> · ${nG} กลุ่ม</span></div>
+   <div class="rchart">${B.map(x=>`<div class="rcol${x.cur?' cur':''}" title="${esc(x.lab+(x.sub||''))} · ${baht(x.v)} · ${x.n} กลุ่ม"><div class="rv${x.v?'':' z'}"><span class="rvf">${x.v?baht(x.v):'0'}</span><span class="rvk">${x.v?bahtK(x.v):'0'}</span></div><div class="rb" style="height:${x.v?Math.max(2,Math.round(x.v/mx*86)):0}%"></div><div class="rl">${esc(x.lab)}${x.sub?`<small>${esc(x.sub)}</small>`:''}</div></div>`).join('')}</div>
+   <p class="sm mut" style="margin:8px 0 0">นับตามวันที่ลูกค้าชำระเงิน (วันที่แนบสลิป · ไม่มีสลิปใช้วันที่ยืนยันรับเงิน) · ยอดจองที่ชำระแล้ว หักส่วนที่คืนเงินให้ลูกค้า · ไม่รวมเดินฟรีและยอดที่ลูกค้าโอนเกิน · แท่งสีเข้ม = ${rc.mode==='week'?'สัปดาห์':rc.mode==='month'?'เดือน':'ปี'}ปัจจุบัน</p></div>`}
 function pDashboard(){
   const t=today(),tm=addDays(t,1),wk=weekRange(t),mo=monthRange(t),L=live();
   const moB=L.filter(b=>inR(b.date,mo)),regMo=DB.bookings.filter(b=>inR(b.createdAt.slice(0,10),mo));
@@ -779,6 +802,7 @@ function pDashboard(){
     <div class="s">${rev.length?`<b style="color:var(--warn)">รอตรวจ ${rev.length} · ${baht(rev.reduce((a,b)=>a+(b.paidAmount||b.total),0))}</b>${slipWarnN?` <b style="color:var(--red)">⚠${slipWarnN}</b>`:''}`:'ไม่มีรอตรวจ ✓'}</div><div class="s" id="esq"></div></div>
    <div class="stat"><div class="k">รายรับเดือนนี้</div><div class="v" style="color:var(--g)">${baht(revenueOf(moB))}</div><div class="s">ชำระแล้ว ${moB.filter(b=>b.status==='paid').length} กลุ่ม</div></div>
   </div>
+  ${revChart()}
   <div class="card"><h3>รายรับ (ชำระแล้ว ตามวันเดินป่า)</h3><div class="grid3">
    ${[['วันนี้',[t,t]],['สัปดาห์นี้',wk],['เดือนนี้',mo]].map(([k,r])=>{const x=L.filter(b=>inR(b.date,r)&&b.status==='paid');const sum=f=>x.reduce((a,b)=>a+f(b),0);
      return `<div class="stat" style="background:#fafbf9"><div class="k">${k}</div><div class="v">${baht(sum(b=>b.total))}</div><div class="s">ไกด์ ${baht(sum(gTotal))} · หมู่บ้าน ${baht(sum(b=>b.split.village))} · อุทยาน ${baht(sum(b=>b.split.park))} · ค่าเข้า ${baht(sum(b=>b.entryTotal))} · ค่ารถ ${baht(sum(b=>b.vehicleTotal||0))}</div></div>`}).join('')}
@@ -1811,6 +1835,8 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
   calnav:el=>{const d=+el.dataset.d;if(!d)calM=today().slice(0,7);else{const [y,m]=calM.split('-').map(Number),n=new Date(y,m-1+d,1);calM=`${n.getFullYear()}-${pad(n.getMonth()+1)}`}render()},
   calday:el=>{calSel=el.dataset.d;calR={preset:'custom',from:calSel,to:calSel};render()},
   upr:el=>{upR.p=el.dataset.k;if(upR.p==='custom'&&!upR.from){upR.from=today();upR.to=upMax()}render()},
+  rcmode:el=>{rc.mode=el.dataset.k;rc.off=0;render()},
+  rcnav:el=>{rc.off=Math.min(0,rc.off+(+el.dataset.d||0));render()},
   calp:el=>{calR.preset=el.dataset.k;calSel='';if(el.dataset.k==='custom'&&!calR.from){calR.from=monthRange(calM+'-01')[0];calR.to=monthRange(calM+'-01')[1]}render()},
   refundto:async()=>{const b=VB?.booking,v=(document.getElementById('refto')?.value||'').trim();if(!b)return;if(v.length<8)return toast('กรุณากรอกชื่อธนาคาร ชื่อบัญชี และเลขบัญชี (หรือเบอร์พร้อมเพย์)');
     const r=await post('/api/public/refundTo',{code:b.code,phone:VB.phone,to:v});if(!r.ok)return toast(r.error||'บันทึกไม่สำเร็จ');VB.booking=r.booking;if(checkResult)checkResult.booking=r.booking;toast('บันทึกบัญชีรับเงินคืนแล้ว');render()},
