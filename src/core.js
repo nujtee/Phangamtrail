@@ -448,7 +448,7 @@ const slipRefOf = x => x.slipRef || parseSlipQr(x.slipQr)?.ref || '';
 /* ชำระบางส่วน (ผู้ใช้เลือก 29 พ.ย.): สลิปจริงที่ธนาคารยืนยันแต่ยอดไม่ครบ → เก็บไว้ใน b.partial แล้วให้ลูกค้าโอนเพิ่มส่วนที่ขาด · รวมครบ → ยืนยันอัตโนมัติ
    โอนเกิน → ยืนยันได้ แจ้งหลังบ้าน (b.overpay) ให้คืนส่วนเกิน หรือเข้ากองทุน */
 export const partSum = b => r2((b.partial || []).reduce((a, x) => a + (+x.amt || 0), 0));
-const slipHit = (x, ref, qr, hash) => (ref && (slipRefOf(x) === ref || (x.partial || []).some(y => y.ref === ref))) || (qr && (x.slipQr === qr || (x.partial || []).some(y => y.qr === qr))) || (hash && (x.slipHash === hash || (x.partial || []).some(y => y.hash === hash)));
+const slipHit = (x, ref, qr, hash) => (ref && (slipRefOf(x) === ref || (x.partial || []).some(y => y.ref === ref))) || (qr && (x.slipQr === qr || (x.partial || []).some(y => y.qr === qr))) || (hash && (x.slipHash === hash || x.staffSlip?.hash === hash || (x.partial || []).some(y => y.hash === hash)));
 /* บัญชีผู้รับในสลิป (ปิดบางหลัก เช่น xxx-x-x4197-x, 12xxxx3456, 08xxxxxx42) ตรงกับบัญชีของเราไหม: true/false, null = ไม่มีข้อมูล */
 function maskFits(mask, num) {
   const m = String(mask || '').replace(/[^0-9xX*]/g, '').replace(/[X*]/g, 'x'); if (!/\d/.test(m)) return null;
@@ -474,7 +474,8 @@ function slipValidate(db, p) {
   // settings.slipPolicy (ผู้ใช้เลือก 28 พ.ย.): 'mixed' (ค่าเริ่มต้น) = ไม่ใช่สลิป/สลิปซ้ำ → ปฏิเสธทันที · สลิปจริงแต่ตรวจกับธนาคารไม่ผ่าน → รับไว้ "รอตรวจสลิป"
   //   'reject' = ปฏิเสธทุกกรณี (ยกเว้นธนาคารยังไม่ส่งข้อมูล/ระบบตรวจขัดข้อง) · 'review' = รับไว้ทุกกรณี ให้เจ้าหน้าที่ตรวจ
   const pol = slipPol(db), rej = pol === 'reject', notSlip = SLIP_QR_CH.includes(p.channel) && !info;
-  if (notSlip && pol !== 'review') throw new UserError(NOT_SLIP, 400, { rej: 'notslip' });
+  // mixed (1 ธ.ค. ผู้ใช้เลือก): รูปที่ไม่มี QR เลย (เช่น สลิป MyMo บางแบบ) → รับไว้ "รอตรวจสลิป" · มี QR แต่ไม่ใช่ QR สลิป → ปฏิเสธ
+  if (notSlip && (pol === 'reject' || (pol === 'mixed' && qr))) throw new UserError(NOT_SLIP, 400, { rej: 'notslip' });
   const ref = info?.ref || '';
   if ((b.partial || []).some(y => (ref && y.ref === ref) || (qr && y.qr === qr) || (hash && y.hash === hash))) throw new UserError(`สลิปนี้แนบไว้แล้ว (ได้รับ ${baht(partSum(b))}) — ยอดเงินที่โอนยังไม่ครบ กรุณาโอนเพิ่มอีก ${baht(r2(+b.total - partSum(b)))} แล้วแนบสลิปของการโอนครั้งใหม่`, 400, { rej: 'dup' });
   const dup = db.bookings.find(x => x !== b && (x.slip || x.partial?.length) && slipHit(x, ref, qr, hash)) || null;
@@ -776,8 +777,15 @@ export const adminActions = {
   confirmPay(db, p) {
     need(db.$actor, 'confirmPay'); const b = byId(db, p.id);
     if (b.status !== 'pending') fail('รายการนี้ไม่อยู่ในสถานะรอชำระ');
+    const url = str(p.slip, 200), hash = String(p.hash || '').replace(/[^0-9a-f]/g, '').slice(0, 64); // เจ้าหน้าที่แนบรูปสลิปแทนลูกค้า (ไม่บังคับ)
+    if (url) {
+      if (!/^\/img\/slips\/staff-[\w-]+\.(jpg|png|webp)$/.test(url)) fail('รูปสลิปไม่ถูกต้อง');
+      const dup = hash && db.bookings.find(x => x !== b && slipHit(x, '', '', hash)); if (dup) fail(`รูปสลิปนี้เคยแนบกับการจอง ${dup.code} แล้ว`);
+      b.staffSlip = { url, hash: hash || null, at: nowISO(), byName: db.$actor.name };
+      if (!b.slip) { b.slip = url; b.slipHash = hash || null; b.slipAt = nowISO() }
+    }
     if (!b.paidAmount) b.paidAmount = b.total;
-    const g = confirmPayment(db, b, 'ยืนยันรับเงิน (แมนนวล)');
+    const g = confirmPayment(db, b, url ? 'ยืนยันรับเงิน (แมนนวล + แนบสลิปโดยเจ้าหน้าที่)' : 'ยืนยันรับเงิน (แมนนวล)');
     return { msg: g ? `ยืนยันแล้ว → ไกด์ ${gNames(db, b)}${missingG(b) ? ` (ยังขาดไกด์ ${missingG(b)} คน)` : ''}` : 'ยืนยันแล้ว แต่ยังไม่มีไกด์ว่าง' };
   },
   cancelBooking(db, p) {

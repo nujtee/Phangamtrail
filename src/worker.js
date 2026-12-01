@@ -31,6 +31,17 @@ export default {
       return json({ url: '/img/' + key });
     }
 
+    // เจ้าหน้าที่แนบรูปสลิปแทนลูกค้าตอน "ยืนยันรับเงิน" (เช่น ลูกค้าส่งมาทาง LINE) — เก็บใน slips/ (ดูได้เฉพาะหลังบ้าน)
+    if (path === '/api/admin/slip-photo' && req.method === 'POST') {
+      const actor = await actorOf(req, env); if (!actor) return json({ error: 'กรุณาเข้าสู่ระบบ' }, 401);
+      if (!PERM.confirmPay.includes(actor.role)) return json({ error: 'ไม่มีสิทธิ์' }, 403);
+      const type = req.headers.get('content-type') || '', ext = IMG_TYPES[type.split(';')[0]];
+      if (!ext) return json({ error: 'รองรับเฉพาะไฟล์รูป JPG / PNG / WEBP' }, 400);
+      const body = await req.arrayBuffer(); if (body.byteLength > MAX_IMG) return json({ error: 'ไฟล์ใหญ่เกิน 5 MB' }, 400);
+      const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', body))].map(x => x.toString(16).padStart(2, '0')).join('');
+      const key = `slips/staff-${crypto.randomUUID()}.${ext}`; await env.IMAGES.put(key, body, { httpMetadata: { contentType: type } });
+      return json({ url: '/img/' + key, hash });
+    }
     // ไกด์ถ่ายรูปกลุ่มก่อนเริ่มเดินทาง (ดูได้เฉพาะผู้ที่ล็อกอิน)
     if (path === '/api/admin/trip-photo' && req.method === 'POST') {
       const actor = await actorOf(req, env); if (!actor) return json({ error: 'กรุณาเข้าสู่ระบบ' }, 401);
