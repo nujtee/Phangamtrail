@@ -1,6 +1,6 @@
 // Durable Object: ทุกคำสั่งถูกประมวลผลทีละคำสั่ง (ไม่มีการจองชนกัน) และบันทึกลง SQLite ของ Durable Object
 import { DurableObject } from 'cloudflare:workers';
-import { seedState, publicState, adminState, publicActions, adminActions, expirePending, sendReminders, lateStartAlerts, reserveTick, ledgerSync, UserError, uid, nowISO, ROLES, PERM } from './core.js';
+import { seedState, publicState, adminState, publicActions, adminActions, expirePending, sendReminders, lateStartAlerts, reserveTick, ledgerSync, UserError, uid, nowISO, ROLES, PERM, easyslipVerify, slipRecheckApply } from './core.js';
 
 const COLLS = ['guides', 'users', 'bookings', 'unavail'];
 const COUNTERS = ['rotSeq', 'lastGuideId', 'seq', 'lastReminder'];
@@ -249,6 +249,18 @@ export class Engine extends DurableObject {
             } catch (e) { this.esq = { t: Date.now() - 540e3, v: { provider: 'EasySlip', error: 'ติดต่อ EasySlip ไม่ได้' } } }
           }
           return json(this.esq.v);
+        }
+        if (path === '/api/admin/sliprecheck' && req.method === 'POST') { // เจ้าหน้าที่กด "ส่งตรวจซ้ำ" → ตรวจกับ EasySlip อีกรอบ
+          if (!PERM.confirmPay.includes(actor.role)) return json({ error: 'ไม่มีสิทธิ์ทำรายการนี้' }, 403);
+          if (!this.env.EASYSLIP_API_KEY) return json({ error: 'ยังไม่ได้เชื่อม EasySlip (ตั้งค่า EASYSLIP_API_KEY)' }, 400);
+          const p = await req.json().catch(() => ({})), b = (await this.load()).bookings.find(x => x.id === p.id);
+          if (!b || !b.slip) return json({ error: 'ไม่พบสลิปของการจองนี้' }, 404);
+          if (b.status !== 'pending') return json({ error: 'ส่งตรวจซ้ำได้เฉพาะการจองที่ยังไม่ยืนยันรับเงิน' }, 400);
+          let verify;
+          if (b.slipQr) verify = await easyslipVerify(this.env, { payload: b.slipQr }, { dup: false }); // ไม่ให้ EasySlip นับว่า "เคยตรวจแล้ว" จากการตรวจครั้งแรกของเราเอง
+          else { const obj = this.env.IMAGES && await this.env.IMAGES.get(b.slip.replace(/^\/img\//, '')); if (!obj) return json({ error: 'ไม่พบไฟล์รูปสลิป' }, 404); verify = await easyslipVerify(this.env, { file: await obj.arrayBuffer(), type: obj.httpMetadata?.contentType }, { dup: false }) }
+          const out = await this.run(actor, db => slipRecheckApply(db, { id: p.id, verify }));
+          const db = await this.load(); return json({ ...out, state: this.stateFor(db, actor) });
         }
         if (path === '/api/admin/backup') { // ดาวน์โหลดไฟล์สำรอง (ผู้ดูแลระบบสูงสุด)
           if (actor.role !== 'superadmin') return json({ error: 'เฉพาะผู้ดูแลระบบสูงสุด' }, 403);

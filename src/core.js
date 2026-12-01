@@ -232,6 +232,70 @@ export function availability(db, date, people) {
 // ที่ว่างของวัน โดยไม่นับการจอง b เอง (ใช้ตอนเปลี่ยนวัน/เวลา)
 function availWithout(db, b, date) { const i = db.bookings.indexOf(b); if (i >= 0) db.bookings.splice(i, 1); try { return availability(db, date, b.people) } finally { if (i >= 0) db.bookings.splice(i, 0, b) } }
 
+/* ตรวจสลิปกับ EasySlip (secret EASYSLIP_API_KEY) — https://document.easyslip.com/en/v1/verify/bank/payload
+   src: QR payload (string) หรือ { payload } หรือ { file: ArrayBuffer, type } (ส่งรูปให้ EasySlip อ่าน QR เอง) · opt.dup=false → ไม่ให้ EasySlip เช็กว่าเคยตรวจแล้ว (ใช้ตอนส่งตรวจซ้ำ) */
+export const ES_MSG = { invalid_payload: 'QR ไม่ใช่สลิปที่ธนาคารรู้จัก', invalid_image: 'รูปนี้อ่าน QR สลิปไม่ได้', image_size_too_large: 'รูปใหญ่เกินกว่าที่ EasySlip รับได้', slip_not_found: 'ไม่พบรายการนี้ที่ธนาคาร (อาจเป็นสลิปปลอม)', slip_pending: 'ธนาคารยังไม่ส่งข้อมูล (โอนไม่ถึง 5 นาที) — ตรวจอีกครั้งภายหลัง', unauthorized: 'คีย์ EasySlip ไม่ถูกต้อง', quota_exceeded: 'โควตา EasySlip หมด', duplicate_slip: 'EasySlip แจ้งว่าสลิปนี้เคยถูกตรวจแล้ว (อาจใช้ซ้ำกับที่อื่น)' };
+export async function easyslipVerify(env, src, opt = {}) {
+  const dupQ = opt.dup === false ? '' : 'true', base = env.EASYSLIP_URL || 'https://api.easyslip.com', auth = { authorization: `Bearer ${env.EASYSLIP_API_KEY}` };
+  const payload = typeof src === 'string' ? src : src?.payload;
+  try {
+    let r;
+    if (payload) r = await fetch(`${base}/v1/verify?payload=${encodeURIComponent(payload)}${dupQ ? '&checkDuplicate=true' : ''}`, { headers: auth });
+    else { const fd = new FormData(); fd.append('file', new Blob([src.file], { type: src.type || 'image/jpeg' }), 'slip.' + ((src.type || '').split('/')[1] || 'jpg')); if (dupQ) fd.append('checkDuplicate', 'true'); r = await fetch(`${base}/v1/verify`, { method: 'POST', headers: auth, body: fd }) }
+    const j = await r.json().catch(() => ({})), d = j.data || null, m = j.message || '';
+    const pick = x => ({ amount: +(x.amount?.amount ?? x.amount) || 0, ref: x.transRef || '', time: x.date || null,
+      recv: [x.receiver?.account?.bank?.account, x.receiver?.account?.proxy?.account].filter(Boolean).map(String),
+      recvName: x.receiver?.account?.name?.th || x.receiver?.account?.name?.en || '', bank: x.sender?.bank?.short || '', payload: x.payload || '' });
+    if (r.ok && j.status === 200 && d) return { ok: true, provider: 'EasySlip', ...pick(d), msg: 'ตรวจกับธนาคารผ่าน' };
+    if (m === 'duplicate_slip' && d) return { ok: true, dup: true, provider: 'EasySlip', ...pick(d), msg: ES_MSG.duplicate_slip };
+    return { ok: false, provider: 'EasySlip', code: m, notFound: m === 'slip_not_found', amount: 0, ref: '', msg: ES_MSG[m] || `ตรวจไม่ผ่าน (${m || r.status})` };
+  } catch (e) { return { ok: false, provider: 'EasySlip', code: 'net', amount: 0, ref: '', msg: 'ติดต่อ EasySlip ไม่ได้' } }
+}
+
+/* เจ้าหน้าที่กด "ส่งตรวจซ้ำ" (engine เรียก EasySlip แล้วส่งผลมา) — ใช้กติกาเดียวกับตอนลูกค้าแนบสลิป
+   p: { id, verify } · ไม่อยู่ใน adminActions (กันไม่ให้ส่งผลตรวจปลอมมาจากหน้าเว็บ) */
+export function slipRecheckApply(db, p) {
+  need(db.$actor, 'confirmPay'); const b = byId(db, p.id), v = p.verify, who = db.$actor.name;
+  if (b.status !== 'pending' || !b.slip) fail('ส่งตรวจซ้ำได้เฉพาะการจองที่แนบสลิปแล้วและยังไม่ยืนยันรับเงิน');
+  if ((b.partial || []).some(x => x.url === b.slip)) fail('สลิปล่าสุดตรวจผ่านแล้ว (ชำระบางส่วน) — รอลูกค้าโอนเพิ่ม');
+  const ch = db.settings.channels?.[b.payChannel] || {}, need0 = b.total, prev = b.slipIssue || [];
+  const tOld = v?.ok && v.time && Date.parse(v.time) < Date.parse(b.createdAt) - 10 * 60e3, rOk = v?.ok ? recvMatch(db, v.recv) : null;
+  const ref = v?.ok && v.ref ? String(v.ref).slice(0, 80) : b.slipRef;
+  b.slipVerify = { ok: !!v?.ok, provider: String(v?.provider || 'EasySlip').slice(0, 20), amount: +v?.amount || 0, ref: String(v?.ref || '').slice(0, 80), msg: String(v?.msg || '').slice(0, 200), at: nowISO(), time: v?.time || null, recvOk: rOk, recv: (v?.recv || []).filter(Boolean).join(' / ').slice(0, 80), recvName: String(v?.recvName || '').slice(0, 80), dup: !!v?.dup, recheck: who };
+  if (v?.ok && v.ref) b.slipRef = ref;
+  if (v?.ok && v.payload && !b.slipQr) b.slipQr = String(v.payload).slice(0, 512);
+  const dupB = v?.ok && v.ref ? db.bookings.find(x => x !== b && slipHit(x, v.ref, '', '')) : null;
+  const prior = partSum(b), amt = v?.ok ? r2(+v.amount || 0) : 0, sum = r2(prior + amt);
+  const keepK = ['dup', 'notslip', 'noqr', 'vdup'], I = prev.filter(x => keepK.includes(x.k) && !(x.k === 'noqr' && v?.ok)), add = (k, t, c) => { if (!I.some(x => x.k === k)) I.push({ k, t, c: c || '' }) };
+  if (dupB) { add('dup', `สลิปซ้ำกับการจอง ${dupB.code}${dupB.status === 'paid' ? ' (ชำระแล้ว)' : ''}`, 'สลิปนี้เคยถูกใช้กับการจองอื่นแล้ว'); b.slipDup = dupB.code }
+  if (v && !v.ok) { const bk = v.notFound || SLIP_CUST.includes(v.code); add(v.notFound || v.code === 'invalid_payload' ? 'fake' : v.code === 'slip_pending' ? 'wait' : 'sys', `${bk ? 'ตรวจกับธนาคารไม่ผ่าน' : 'ตรวจอัตโนมัติไม่ได้'}: ${b.slipVerify.msg}`, bk ? b.slipVerify.msg : '') }
+  const clean = !!v?.ok && amt > 0 && !I.some(x => ['dup', 'notslip', 'vdup'].includes(x.k)) && rOk !== false && !tOld && SLIP_QR_CH.includes(b.payChannel);
+  if (v?.ok) {
+    if (!clean && sum < need0) add('short', `ยอดในสลิป ${baht(v.amount)} ไม่ครบ ${baht(r2(need0 - prior))}`, `ยอดเงินที่โอนไม่ตรง (${baht(v.amount)} จาก ${baht(r2(need0 - prior))}) กรุณาโอนให้ครบจำนวน`);
+    if (rOk === false) add('recv', 'บัญชีผู้รับในสลิปไม่ตรงกับบัญชีของเรา', 'บัญชีผู้รับเงินในสลิปไม่ตรงกับบัญชีของเรา');
+    if (tOld) add('old', 'สลิปโอนก่อนเวลาจอง (อาจเป็นสลิปเก่า)', 'สลิปโอนก่อนเวลาที่ทำการจอง');
+  }
+  const res = v?.ok ? `${baht(amt)}${v.ref ? ' · ref ' + v.ref : ''}` : b.slipVerify.msg;
+  if (clean && sum < need0) { // ยอดไม่ครบ → เก็บเป็นชำระบางส่วน ให้ลูกค้าโอนเพิ่ม (เหมือนตอนแนบ)
+    b.slipIssue = I.filter(x => x.k !== 'noqr').length ? I : null;
+    (b.partial = b.partial || []).push({ url: b.slip, qr: b.slipQr || null, hash: b.slipHash || null, ref: ref || null, bank: b.slipBank || v.bank || null, amt, at: b.slipAt, time: v.time || null });
+    b.paidAmount = sum; const remain = r2(need0 - sum);
+    log(db, 'slip', `ส่งตรวจซ้ำ ${b.code} (EasySlip) โดย ${who} → ${res} — ยอดเงินที่โอนไม่ครบ: รวมได้รับ ${baht(sum)} จาก ${baht(need0)} · แจ้งลูกค้าโอนเพิ่ม ${baht(remain)}`);
+    notifyCustomer(db, b, 'partial');
+    return { msg: `ตรวจผ่าน แต่ยอดไม่ครบ — ได้รับ ${baht(sum)} จาก ${baht(need0)} · แจ้งลูกค้าโอนเพิ่ม ${baht(remain)} แล้ว`, pass: true, partial: true };
+  }
+  if (clean && prior) b.paidAmount = b.total;
+  b.overpay = clean && sum > need0 ? { amt: r2(sum - need0), st: 'pending', at: nowISO() } : null;
+  b.slipIssue = I.length ? I : null;
+  log(db, 'slip', `ส่งตรวจซ้ำ ${b.code} (EasySlip) โดย ${who} → ${v?.ok ? 'ผ่าน · ' : 'ไม่ผ่าน · '}${res}${I.length ? ' · ยังมีปัญหา: ' + I.map(x => x.t).join(', ') : ''}`);
+  if (clean && !I.length && ch.mode === 'auto') {
+    confirmPayment(db, b, `ยืนยันอัตโนมัติ (ส่งตรวจซ้ำผ่าน — กดโดย ${who})`);
+    return { msg: `ตรวจกับธนาคารผ่าน — ยืนยันการจองแล้ว${b.overpay?.amt ? ` (โอนเกิน ${baht(b.overpay.amt)})` : ''}`, pass: true, confirmed: true };
+  }
+  if (clean && !I.length) return { msg: 'ตรวจกับธนาคารผ่าน — กด "ยืนยันรับเงิน" ได้เลย (ช่องทางนี้ตั้งเป็นยืนยันเอง)', pass: true };
+  return { msg: `ยังตรวจไม่ผ่าน: ${I.map(x => x.t).join(' · ') || res}`, pass: false };
+}
+
 /* ===== แจ้งเตือน / log ===== */
 function log(db, action, detail) {
   const a = db.$actor;

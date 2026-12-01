@@ -1,6 +1,6 @@
 // จุดเข้าหลักของ Worker: หน้าเว็บ (static assets), API → Durable Object, รูปภาพ → R2, LINE webhook, cron
 export { Engine } from './engine.js';
-import { PERM } from './core.js';
+import { PERM, easyslipVerify } from './core.js';
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 const engine = env => env.ENGINE.get(env.ENGINE.idFromName('main'));
@@ -148,20 +148,6 @@ export default {
 
 /* บันทึกการแนบสลิปที่ถูกปฏิเสธลงการจอง (ให้หลังบ้านเห็นว่ามีคนพยายามใช้สลิปซ้ำ/ไม่ใช่สลิป) */
 const slipRejected = (env, code, phone, j) => engine(env).fetch(new Request('https://do/api/public/slipRejected', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, phone, k: j.rej, t: j.error, dupCode: j.dupCode || '' }) })).catch(() => null);
-/* ตรวจสลิปกับ EasySlip (secret EASYSLIP_API_KEY) — https://document.easyslip.com/en/v1/verify/bank/payload */
-const ES_MSG = { invalid_payload: 'QR ไม่ใช่สลิปที่ธนาคารรู้จัก', slip_not_found: 'ไม่พบรายการนี้ที่ธนาคาร (อาจเป็นสลิปปลอม)', slip_pending: 'ธนาคารยังไม่ส่งข้อมูล (โอนไม่ถึง 5 นาที) — ตรวจอีกครั้งภายหลัง', unauthorized: 'คีย์ EasySlip ไม่ถูกต้อง', quota_exceeded: 'โควตา EasySlip หมด', duplicate_slip: 'EasySlip แจ้งว่าสลิปนี้เคยถูกตรวจแล้ว (อาจใช้ซ้ำกับที่อื่น)' };
-async function easyslipVerify(env, qr) {
-  try {
-    const r = await fetch(`${env.EASYSLIP_URL || 'https://api.easyslip.com'}/v1/verify?payload=${encodeURIComponent(qr)}&checkDuplicate=true`, { headers: { authorization: `Bearer ${env.EASYSLIP_API_KEY}` } });
-    const j = await r.json().catch(() => ({})), d = j.data || null, m = j.message || '';
-    const pick = x => ({ amount: +(x.amount?.amount ?? x.amount) || 0, ref: x.transRef || '', time: x.date || null,
-      recv: [x.receiver?.account?.bank?.account, x.receiver?.account?.proxy?.account].filter(Boolean).map(String),
-      recvName: x.receiver?.account?.name?.th || x.receiver?.account?.name?.en || '', bank: x.sender?.bank?.short || '' });
-    if (r.ok && j.status === 200 && d) return { ok: true, provider: 'EasySlip', ...pick(d), msg: 'ตรวจกับธนาคารผ่าน' };
-    if (m === 'duplicate_slip' && d) return { ok: true, dup: true, provider: 'EasySlip', ...pick(d), msg: ES_MSG.duplicate_slip };
-    return { ok: false, provider: 'EasySlip', code: m, notFound: m === 'slip_not_found', amount: 0, ref: '', msg: ES_MSG[m] || `ตรวจไม่ผ่าน (${m || r.status})` };
-  } catch (e) { return { ok: false, provider: 'EasySlip', amount: 0, ref: '', msg: 'ติดต่อ EasySlip ไม่ได้' } }
-}
 /* ตรวจสลิปกับ SlipOK (ตั้งค่า SLIPOK_API_KEY + SLIPOK_BRANCH_ID) */
 async function slipokVerify(env, qr) {
   try {
