@@ -245,6 +245,8 @@ tr.lrv td{opacity:.55}tr.lrv .ldesc{text-decoration:line-through}.ldesc{min-widt
 .calln{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding:4px 0;border-bottom:1px dashed #ececec}.calln:last-child{border-bottom:0}
 .ckbtn{background:#1d6b3a;color:#fff;border-color:#1d6b3a;white-space:nowrap;min-height:34px}.ckd{display:inline-block;font-size:12.5px;color:#1d6b3a;background:#e8f5ec;border-radius:999px;padding:3px 10px;white-space:nowrap}
 .lnk{background:none;border:0;padding:0 0 0 4px;color:#b42318;text-decoration:underline;font:inherit;cursor:pointer}
+.slot.ok{border:2px solid #2f9e5b;background:#f4fbf6}.slot.full{border:2px solid #d93025;background:#fff;cursor:not-allowed}.slot.full b,.slot.full span{color:#9aa0a6}
+.slot.ok.on{background:var(--g2);border-color:var(--g2)}.slotmsg{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#fdecea;color:#b42318;font-weight:600;border:1px solid #f5c2bd}
 </style>
 </head>
 <body>
@@ -528,9 +530,12 @@ function slotsHTML(){
   if(!AV.slots.length)return '<div class="mut sm">ไม่มีรอบให้จอง</div>';
   return (AV.promo?promoBanner(AV.promo):'')+slotGrid(AV,false);
 }
+// กรอบเขียว = ว่าง · กรอบแดง ตัวหนังสือเทา = เต็ม (กดแล้วแจ้งให้เลือกเวลาอื่น) · เทา = เลยเวลา/ต้องจองล่วงหน้า
+const fullMsg=r=>/^เต็มวัน/.test(r||'')?'วันนี้รับผู้เดินป่าครบแล้ว กรุณาเลือกวันอื่น':/^เหลือ (\d+)/.test(r||'')?`วันนี้เหลือที่ว่าง ${r.match(/\d+/)[0]} คน — กรุณาลดจำนวนผู้เดินป่า หรือเลือกวันอื่น`:'เวลารอบนี้เต็ม กรุณาเลือกช่วงเวลาอื่น';
 function slotGrid(av,stale){
   return `<div class="slots${stale?' stale':''}">${av.slots.map(x=>{const past=x.reason==='lead',dis=past||x.free<=0;if(dis&&!stale&&bf.time===x.t)bf.time=null;
-    return `<button type="button" class="slot ${bf.time===x.t?'on':''}" data-act="slot" data-t="${x.t}" ${dis?'disabled':''}><b>${x.t}</b><span>${past?(leadText()?'ต้องจองล่วงหน้า':'ปิดรับแล้ว'):x.free<=0?esc(x.reason||'เต็ม'):av.promo?'ว่าง':'ว่าง '+x.free+' กลุ่ม'}</span></button>`}).join('')}</div>`;
+    const full=!past&&x.free<=0,cls=past?'':full?'full':'ok';
+    return `<button type="button" class="slot ${cls} ${bf.time===x.t?'on':''}" data-act="slot" data-t="${x.t}" ${past?'disabled':''}${full?` aria-disabled="true" data-full="${esc(fullMsg(x.reason))}"`:''}><b>${x.t}</b><span>${past?(leadText()?'ต้องจองล่วงหน้า':'ปิดรับแล้ว'):full?esc(/^(เต็มวัน|เหลือ)/.test(x.reason||'')?x.reason:'เต็ม'):av.promo||+PUB.settings?.maxGroupsPerSlot===1?'ว่าง':'ว่าง '+x.free+' กลุ่ม'}</span></button>`}).join('')}</div>${stale?'':'<div id="slotmsg" class="slotmsg" role="alert" hidden></div>'}`;
 }
 async function loadAvail(key){const [date,people]=key.split('|');const r=await post('/api/public/availability',{date,people});if(avKey!==key)return;
   AV=r.ok?r:{slots:[],closed:{name:r.error||'โหลดไม่สำเร็จ',text:''}};AVOLD=null;const el=document.getElementById('slots');if(el)holdView(()=>{el.innerHTML=slotsHTML()})}
@@ -1532,7 +1537,7 @@ function pSettings(){setTimeout(updSplit,0);const s=DB.settings,sp=s.split,sumSp
     ${F('bookAheadDays','จองล่วงหน้าได้สูงสุด',s.bookAheadDays,'วัน')}</div>
    <div class="note">💡 เช่น 12 ชั่วโมง = รอบ 06:00 พรุ่งนี้ต้องจองก่อน 18:00 วันนี้ · ตอนนี้ลูกค้าจองได้เร็วสุด <b>${fmtDT(earliestBooking().toISOString())}</b></div></div>
   <div class="card">${H('👥','ความจุ','0 = ไม่จำกัด · แต่ละรอบรับได้ไม่เกินจำนวนไกด์ที่ว่างเสมอ')}
-   <div class="g" style="--c:3">${F('maxPeoplePerDay','จำนวนคนสูงสุดต่อวัน',s.maxPeoplePerDay,'คน')}${F('maxGroupsPerSlot','จำนวนกลุ่มสูงสุดต่อรอบ',s.maxGroupsPerSlot,'กลุ่ม')}${F('maxGroupsPerGuideDay','กลุ่มสูงสุดต่อไกด์ต่อวัน',s.maxGroupsPerGuideDay,'กลุ่ม')}</div></div>
+   <div class="g" style="--c:3">${F('maxPeoplePerDay','จำนวนคนสูงสุดต่อวัน',s.maxPeoplePerDay,'คน')}${F('maxGroupsPerSlot','จำนวนกลุ่มสูงสุดต่อรอบ',s.maxGroupsPerSlot,'กลุ่ม')}${F('maxGroupsPerGuideDay','กลุ่มสูงสุดต่อไกด์ต่อวัน',s.maxGroupsPerGuideDay,'กลุ่ม')}</div><p class="sm mut" style="margin:6px 0 0">จำนวนกลุ่มสูงสุดต่อรอบ: <b>1</b> = รอบละ 1 กลุ่ม (มีคนจองแล้ว รอบนั้นขึ้นกรอบแดง "เต็ม") · <b>0</b> = ไม่จำกัด (รับได้ตามจำนวนไกด์ที่ว่าง) · ไม่ใช้กับวันเดินขึ้นฟรี (จำกัดเฉพาะจำนวนคนต่อวัน)</p></div>
   <div class="card">${H('📜','กฎระเบียบการเดินป่า','แสดงในหน้าจอง ลูกค้าต้องติ๊กยอมรับก่อนจอง · เว้นว่าง = ไม่แสดง')}
    <textarea name="rules" rows="8" class="tarea" placeholder="เช่น&#10;1. ห้ามนำขยะทิ้งบนเส้นทาง&#10;2. ต้องเดินตามไกด์ตลอดเส้นทาง&#10;3. ห้ามเก็บพืชหรือสัตว์ป่า">${esc(s.rules||'')}</textarea></div>
   <div class="savebar"><span class="sm mut">การเปลี่ยนราคามีผลกับการจองใหม่เท่านั้น การจองเดิมใช้ราคา ณ วันที่จอง</span><button class="btn" type="submit">💾 บันทึกการตั้งค่า</button></div></form>
@@ -1712,7 +1717,8 @@ setInterval(()=>{const els=document.querySelectorAll('[data-countdown]');els.for
 
 /* ========== events ========== */
 const ACT={
-  slot:el=>{bf.time=el.dataset.t;document.getElementById('slots').innerHTML=slotsHTML()},
+  slot:el=>{if(el.dataset.full){const m=document.getElementById('slotmsg');if(m){m.textContent='⛔ '+el.dataset.full;m.hidden=false;m.classList.remove('flash');void m.offsetWidth;m.classList.add('flash')}else toast(el.dataset.full);return}
+    bf.time=el.dataset.t;document.getElementById('slots').innerHTML=slotsHTML()},
   /* ปุ่ม +/− : จำปุ่มที่แตะไว้ แล้วคงตำแหน่งปุ่มบนจอ (ทั้งตอนกดและตอนผลที่ว่างโหลดเสร็จ) */
   ppl:el=>{lastTap={el,at:Date.now()};holdView(()=>ACT._ppl(el),el)},
   moto:el=>{lastTap={el,at:Date.now()};holdView(()=>ACT._moto(el),el)},

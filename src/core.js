@@ -67,7 +67,7 @@ export function seedState() {
   return {
     settings: {
       groupFee: 1100, entryRates: { ta: 30, tc: 30, fa: 30, fc: 30 }, maxGroup: 6, payDeadlineMin: 30,
-      maxPeoplePerDay: 0, maxGroupsPerSlot: 0, maxGroupsPerGuideDay: 1, minLead: { v: 12, u: 'h' }, seasons: [], promos: [],
+      maxPeoplePerDay: 0, maxGroupsPerSlot: 1, slot1: true, maxGroupsPerGuideDay: 1, minLead: { v: 12, u: 'h' }, seasons: [], promos: [],
       slotStart: '06:00', slotEnd: '12:00', slotStep: 15, slotV2: true, tripHours: 3, bookAheadDays: 60, rules: '', vehicleFee: 30, motoFee: 20, lineLinkBy: 'both', lineOa: '',
       split: { guide: 700, village: 100, park: 300 }, extraGuideFee: 700, villageAcct: { bankName: '', accountName: '', accountNo: '' },
       channels: {
@@ -487,7 +487,7 @@ export function publicState(db) {
   const s = db.settings, ch = {};
   for (const [k, f] of Object.entries(PUBLIC_CH)) { if (s.channels[k]?.on) { ch[k] = {}; f.forEach(x => ch[k][x] = s.channels[k][x]) } else ch[k] = { on: false } }
   return {
-    settings: { groupFee: s.groupFee, entryRates: s.entryRates, maxGroup: s.maxGroup, payDeadlineMin: s.payDeadlineMin, slotStart: s.slotStart, slotEnd: s.slotEnd, slotStep: s.slotStep, rules: s.rules || '', receipt: s.receipt || {}, slipPolicy: slipPol(db), vehicleFee: +(s.vehicleFee ?? 30), motoFee: +(s.motoFee ?? 20), extraGuideFee: +(s.extraGuideFee ?? s.split?.guide ?? 700), maxGuides: maxGuidesOf(s), bookAheadDays: s.bookAheadDays, minLead: s.minLead, seasons: (s.seasons || []).filter(x => x.active), promos: (s.promos || []).filter(x => x.active && x.to >= today()).map(x => ({ id: x.id, name: x.name, from: x.from, to: x.to, cap: +x.cap || 0, note: x.note || '' })), channels: ch },
+    settings: { groupFee: s.groupFee, entryRates: s.entryRates, maxGroup: s.maxGroup, maxGroupsPerSlot: +s.maxGroupsPerSlot || 0, payDeadlineMin: s.payDeadlineMin, slotStart: s.slotStart, slotEnd: s.slotEnd, slotStep: s.slotStep, rules: s.rules || '', receipt: s.receipt || {}, slipPolicy: slipPol(db), vehicleFee: +(s.vehicleFee ?? 30), motoFee: +(s.motoFee ?? 20), extraGuideFee: +(s.extraGuideFee ?? s.split?.guide ?? 700), maxGuides: maxGuidesOf(s), bookAheadDays: s.bookAheadDays, minLead: s.minLead, seasons: (s.seasons || []).filter(x => x.active), promos: (s.promos || []).filter(x => x.active && x.to >= today()).map(x => ({ id: x.id, name: x.name, from: x.from, to: x.to, cap: +x.cap || 0, note: x.note || '' })), channels: ch },
     site: db.site, guideCount: activeGuides(db).length, today: today(),
   };
 }

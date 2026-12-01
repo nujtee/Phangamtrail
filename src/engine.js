@@ -72,6 +72,7 @@ export class Engine extends DurableObject {
     if (db.settings.motoFee === undefined) { db.settings.motoFee = 20; this.persist() } // ค่ารถจักรยานยนต์เข้าอุทยาน (ค่าเริ่มต้น)
     if (db.settings.extraGuideFee === undefined) { db.settings.extraGuideFee = +db.settings.split?.guide || 700; this.persist() } // ค่าไกด์เพิ่ม (กลุ่มเกินจำนวนต่อไกด์)
     if (db.users.some(u => !u.no)) this.persist();
+    if (!db.settings.slot1) { db.settings.maxGroupsPerSlot = 1; db.settings.slot1 = true; this.persist() } // รอบละ 1 กลุ่ม — จองแล้วรอบนั้นเต็ม (ผู้ใช้เลือก 1 ธ.ค. 69 · ครั้งเดียว ปรับได้ที่ตั้งค่า)
     if (!db.settings.slotV2) { db.settings.slotStep = 15; db.settings.slotV2 = true; this.persist() } // ปรับรอบเป็นทุก 15 นาที (ครั้งเดียว)
     if (!db.users.length && this.env.ADMIN_PASSWORD) { db.users.push({ id: 'u' + uid(), username: this.env.ADMIN_USERNAME || 'admin', pw: await hashPw(this.env.ADMIN_PASSWORD), name: 'ผู้ดูแลระบบ', role: 'superadmin', active: true }); this.persist() }
     return db;
