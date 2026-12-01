@@ -759,8 +759,10 @@ function pDashboard(){
   const t=today(),tm=addDays(t,1),wk=weekRange(t),mo=monthRange(t),L=live();
   const moB=L.filter(b=>inR(b.date,mo)),regMo=DB.bookings.filter(b=>inR(b.createdAt.slice(0,10),mo));
   const tmB=L.filter(b=>b.date===tm).sort((a,b)=>a.time.localeCompare(b.time));
-  const pend=L.filter(b=>b.status==='pending'&&!b.slip),rev=L.filter(b=>b.status==='pending'&&b.slip);
-  const slipMo=DB.bookings.filter(b=>b.slipAt&&inR(bkkYmd(b.slipAt),mo)),slipWarnN=rev.filter(slipWarn).length;
+  const pend=L.filter(b=>b.status==='pending'&&(!b.slip||partWait(b))),rev=L.filter(b=>b.status==='pending'&&b.slip&&!partWait(b));
+  const slipN=b=>1+Math.max(0,(b.partial?.length||0)-(partIn(b)?1:0)),slipAmt=b=>+(b.paidAmount||b.total)||0; // จำนวนสลิป (รวมสลิปชำระบางส่วน) · ยอดเงินตามสลิป
+  const slipAll=DB.bookings.filter(b=>b.slipAt),slipMo=slipAll.filter(b=>inR(bkkYmd(b.slipAt),mo)),slipWarnN=rev.filter(slipWarn).length;
+  const sN=a=>a.reduce((x,b)=>x+slipN(b),0),sA=a=>a.reduce((x,b)=>x+slipAmt(b),0);
   setTimeout(fillSlipQuota,0);
   const range=dashTab==='day'?[t,t]:dashTab==='week'?wk:mo;
   const rB=L.filter(b=>gIds(b).length&&inR(b.date,range)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
@@ -771,7 +773,7 @@ function pDashboard(){
    <div class="stat"><div class="k">ลงทะเบียนเดือนนี้</div><div class="v">${regMo.length} <span class="sm mut">กลุ่ม</span></div><div class="s">${regMo.reduce((a,b)=>a+b.people,0)} คน</div></div>
    <div class="stat"><div class="k">เดินป่าพรุ่งนี้</div><div class="v">${tmB.reduce((a,b)=>a+b.people,0)} <span class="sm mut">คน</span></div><div class="s">${tmB.length} กลุ่ม</div></div>
    <div class="stat click" data-act="gobk" data-k="pending"><div class="k">รอชำระเงิน</div><div class="v" style="color:var(--warn)">${pend.length}</div><div class="s">${baht(pend.reduce((a,b)=>a+b.total,0))} · ยังไม่ส่งสลิป</div></div>
-   <div class="stat click" data-act="gobk" data-k="review"><div class="k">ส่งตรวจสลิป</div><div class="v" style="color:var(--blue)">${slipMo.length} <span class="sm mut">ใบ · เดือนนี้</span></div>
+   <div class="stat click" data-act="gobk" data-k="review"><div class="k">ส่งตรวจสลิป</div><div class="v" style="color:var(--blue)">${sN(slipMo)} <span class="sm mut">ใบ · เดือนนี้</span></div><div class="s">เดือนนี้ ${baht(sA(slipMo))}</div><div class="s" style="color:var(--ink,#1c2a22)"><b>รวมทั้งหมด ${sN(slipAll)} ใบ · ${baht(sA(slipAll))}</b></div>
     <div class="s">${rev.length?`<b style="color:var(--warn)">รอตรวจ ${rev.length} · ${baht(rev.reduce((a,b)=>a+(b.paidAmount||b.total),0))}</b>${slipWarnN?` <b style="color:var(--red)">⚠${slipWarnN}</b>`:''}`:'ไม่มีรอตรวจ ✓'}</div><div class="s" id="esq"></div></div>
    <div class="stat"><div class="k">รายรับเดือนนี้</div><div class="v" style="color:var(--g)">${baht(revenueOf(moB))}</div><div class="s">ชำระแล้ว ${moB.filter(b=>b.status==='paid').length} กลุ่ม</div></div>
   </div>
