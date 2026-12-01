@@ -640,7 +640,7 @@ function renderCheck(){
 }
 
 /* ========== ADMIN ========== */
-let calDayInit=false,calM=today().slice(0,7),calR={preset:'month',from:'',to:''},calSel='',qDate=addDays(today(),1),page='dashboard',dashTab='day',bkF={status:'all',q:'',from:addDays(today(),-15),to:today(),sort:'code_desc',slip:''},acc={preset:'month',from:'',to:''},payTab='unpaid',ntF='all',auF='all';
+let calDayInit=false,calM=today().slice(0,7),calR={preset:'month',from:'',to:''},calSel='',qDate=addDays(today(),1),page='dashboard',dashTab='day',dashR={from:'',to:''},bkF={status:'all',q:'',from:addDays(today(),-15),to:today(),sort:'code_desc',slip:''},acc={preset:'month',from:'',to:''},payTab='unpaid',ntF='all',auF='all';
 function renderLogin(){
   return `<form class="card login" data-form="login"><h2>เข้าสู่ระบบหลังบ้าน</h2>
   <div class="field"><label>ชื่อผู้ใช้</label><input name="username" autocomplete="username" autocapitalize="off"></div>
@@ -789,7 +789,7 @@ function pDashboard(){
   const slipAll=DB.bookings.filter(b=>b.slipAt),slipMo=slipAll.filter(b=>inR(bkkYmd(b.slipAt),mo)),slipWarnN=rev.filter(slipWarn).length;
   const sN=a=>a.reduce((x,b)=>x+slipN(b),0),sA=a=>a.reduce((x,b)=>x+slipAmt(b),0);
   setTimeout(fillSlipQuota,0);
-  const range=dashTab==='day'?[t,t]:dashTab==='week'?wk:mo;
+  const range=dashTab==='day'?[t,t]:dashTab==='week'?wk:dashTab==='month'?mo:(()=>{const mx=upMax();let a=dashR.from||t,z=dashR.to||mx;if(z>mx)z=mx;if(a>z)a=z;return[a,z]})(); // กำหนดเอง: สิ้นสุดได้ไม่เกิน 3 เดือนข้างหน้า
   const rB=L.filter(b=>gIds(b).length&&inR(b.date,range)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
   const byG=DB.guides.map(g=>({g,list:rB.filter(b=>hasGuide(b,g.id))})).filter(x=>x.list.length||x.g.active).sort((a,b)=>a.g.priority-b.g.priority);
   const recent=[...DB.bookings].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,8);
@@ -810,7 +810,9 @@ function pDashboard(){
   <div class="card"><div class="hd"><h3>ผู้ที่จะเดินป่าพรุ่งนี้ · ${fmtDate(tm)}</h3><span class="badge b-blue">${tmB.length} กลุ่ม / ${tmB.reduce((a,b)=>a+b.people,0)} คน</span></div>
    ${tmB.length?`<div class="tbl-wrap"><table><tr><th>เวลา</th><th>รหัส</th><th>ผู้จอง</th><th>โทร</th><th class="num">คน</th><th>ชำระ</th><th>ไกด์</th></tr>
    ${tmB.map(b=>`<tr><td><b>${b.time}</b></td><td>${b.code}</td><td>${esc(b.name)}${b.note?`<div class="sm mut">${esc(b.note)}</div>`:''}</td><td>${esc(b.phone)}</td><td class="num">${b.people}</td><td>${stB(b)}</td><td>${gIds(b).length?esc(gNames(DB,b))+(missingG(b)?' <b style="color:var(--red)">(ขาด '+missingG(b)+')</b>':''):trB(b)}</td></tr>`).join('')}</table></div>`:`<div class="empty">ยังไม่มีการจองสำหรับพรุ่งนี้</div>`}</div>
-  <div class="card"><div class="hd"><h3>ไกด์ที่ได้รับมอบหมาย</h3><div class="tabs">${[['day','วันนี้'],['week','สัปดาห์นี้'],['month','เดือนนี้']].map(([k,l])=>`<button data-act="dtab" data-k="${k}" class="${dashTab===k?'on':''}">${l}</button>`).join('')}</div></div>
+  <div class="card"><div class="hd" style="flex-wrap:wrap;gap:8px"><h3>ไกด์ที่ได้รับมอบหมาย</h3><div class="tabs">${[['day','วันนี้'],['week','สัปดาห์นี้'],['month','เดือนนี้'],['custom','กำหนดเอง']].map(([k,l])=>`<button data-act="dtab" data-k="${k}" class="${dashTab===k?'on':''}">${l}</button>`).join('')}</div></div>
+   ${dashTab==='custom'?`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:-4px 0 6px"><label class="sm mut">ตั้งแต่</label><input type="date" style="width:auto" value="${range[0]}" max="${upMax()}" data-chg="dfrom"><label class="sm mut">ถึง</label><input type="date" style="width:auto" value="${range[1]}" max="${upMax()}" data-chg="dto"></div>`:''}
+   <p class="sm mut" style="margin:0 0 8px">${fmtDateS(range[0])}${range[1]!==range[0]?' – '+fmtDateS(range[1]):''} · <b>${rB.length} งาน · ${rB.reduce((a,b)=>a+b.people,0)} คน</b>${dashTab==='custom'?` · เลือกวันสิ้นสุดได้ไม่เกิน 3 เดือนข้างหน้า (ถึง ${fmtDateS(upMax())})`:''}</p>
    <div class="tbl-wrap"><table><tr><th>ลำดับ</th><th>ไกด์</th><th class="num">งาน</th><th class="num">ผู้เดินป่า</th><th>รายการ</th></tr>
    ${byG.map(({g,list})=>`<tr><td>${g.priority}</td><td>${esc(g.firstName+' '+g.lastName)}${g.active?'':' <span class="badge b-gray">ปิดใช้งาน</span>'}</td><td class="num"><b>${list.length}</b></td><td class="num">${list.reduce((a,b)=>a+b.people,0)}</td>
      <td class="sm">${list.map(b=>`${fmtDateS(b.date)} ${b.time} · ${b.code}${needG(b)>1?' 👥':''} ${trB(b)}`).join('<br>')||'<span class="mut">-</span>'}</td></tr>`).join('')}</table></div></div>
@@ -1905,7 +1907,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
   chpw:()=>openModal(`<h3>เปลี่ยนรหัสผ่าน</h3><form data-form="chpw"><div class="field"><label>รหัสผ่านเดิม</label><input name="old" type="password" autocomplete="current-password"></div>
     <div class="field"><label>รหัสผ่านใหม่ (อย่างน้อย 8 ตัว)</label><input name="new" type="password" autocomplete="new-password"></div><div class="field"><label>ยืนยันรหัสผ่านใหม่</label><input name="new2" type="password" autocomplete="new-password"></div>
     <div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ยกเลิก</button><button class="btn" type="submit">บันทึก</button></div></form>`),
-  dtab:el=>{dashTab=el.dataset.k;render()},
+  dtab:el=>{dashTab=el.dataset.k;if(dashTab==='custom'&&!dashR.from){dashR.from=today();dashR.to=upMax()}render()},
   accp:el=>{acc.preset=el.dataset.k;render()},
   ptab:el=>{payTab=el.dataset.k;render()},
   bkst:el=>{bkF.status=el.dataset.k;render()},
@@ -2132,7 +2134,7 @@ document.addEventListener('change',async e=>{
   if(el.dataset.chimg){const f=el.files[0];if(!f)return;const k2=el.dataset.chimg;const d=await shrinkTo(f,1000,.9);const u=d&&await uploadImg(d);if(!u)return;chImgDraft[k2]=u;document.getElementById('chprev_'+k2).innerHTML=`<img src="${u}" style="max-width:160px;border-radius:8px;border:1px solid var(--line)"> <span class="sm mut">ยังไม่บันทึก</span>`;return}
   if(!k)return;
   if(k==='bkstatus')bkF.status=el.value;else if(k==='bkfrom')bkF.from=el.value;else if(k==='bkto')bkF.to=el.value;else if(k==='bkq')bkF.q=el.value;else if(k==='bksort')bkF.sort=el.value;else if(k==='bkslip')bkF.slip=el.value;else if(k==='bkvq'){BKV.q=el.value.trim();BKV.n=200}else if(k==='bkvst'){BKV.st=el.value;BKV.n=200}
-  else if(k==='accfrom')acc.from=el.value;else if(k==='accto')acc.to=el.value;else if(k==='auf')auF=el.value;else if(k==='qdate')qDate=el.value||today();else if(k==='upfrom'){upR.from=el.value}else if(k==='upto'){upR.to=el.value}else if(k==='calfrom'){calR.from=el.value;if(calR.to<calR.from)calR.to=calR.from}else if(k==='calto')calR.to=el.value;
+  else if(k==='accfrom')acc.from=el.value;else if(k==='accto')acc.to=el.value;else if(k==='auf')auF=el.value;else if(k==='qdate')qDate=el.value||today();else if(k==='dfrom'){dashR.from=el.value}else if(k==='dto'){dashR.to=el.value}else if(k==='upfrom'){upR.from=el.value}else if(k==='upto'){upR.to=el.value}else if(k==='calfrom'){calR.from=el.value;if(calR.to<calR.from)calR.to=calR.from}else if(k==='calto')calR.to=el.value;
   else if(k==='jrfrom')jr.from=el.value;else if(k==='jrto')jr.to=el.value;else if(k==='jrtype')jr.type=el.value;else if(k==='jrq')jr.q=el.value.trim();else if(k==='pkfrom')pk.from=el.value;else if(k==='pkto')pk.to=el.value;
   else if(k==='reassign'){call('reassign',{id:el.dataset.id,guideId:el.value,slot:+el.dataset.slot||1});return}
   render();
