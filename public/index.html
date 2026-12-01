@@ -305,7 +305,8 @@ const ROLES={
   finance:{label:'เจ้าหน้าที่บัญชี/การเงิน',pages:['dashboard','calendar','bookings','fin','accounting','journal','payouts','park','refund','expense','close','payments','village','backup','audit','me']},
   guidemgr:{label:'ผู้จัดการไกด์',pages:['today','dashboard','calendar','bookings','guides','notifications','audit','me']},
   staff:{label:'เจ้าหน้าที่ประสานงาน',pages:['dashboard','calendar','content','bookings','guides','notifications','me']},
-  guide:{label:'ไกด์',pages:['today','mytrips','inbox','earn','me']}
+  guide:{label:'ไกด์',pages:['today','mytrips','inbox','earn','me']},
+  checker:{label:'เจ้าหน้าที่ตรวจก่อนเริ่มเดิน',pages:['calendar']}
 };
 const PAGES={backup:'📂 ดูไฟล์สำรอง',refund:'↩️ คืนเงิน',close:'🔒 ปิดงวด/รายงาน',fin:'📊 ภาพรวมการเงิน',journal:'📒 สมุดรายวัน',park:'🌲 นำส่งอุทยาน',expense:'🧾 รายจ่าย/รายรับอื่น',inbox:'🔔 แจ้งเตือน',village:'🏘️ บัญชีหมู่บ้าน',today:'📍 งานวันนี้',earn:'💵 รายได้',me:'📱 แอปและแจ้งเตือน',content:'🌐 จัดการเนื้อหาเว็บไซต์',calendar:'📅 ปฏิทิน',payments:'💳 ช่องทางรับชำระเงิน',dashboard:'📊 แดชบอร์ด',bookings:'📋 รายการจอง',guides:'🧭 มอบหมายงานไกด์',mytrips:'🥾 งานของฉัน',accounting:'💰 บัญชีรายรับ',payouts:'🏦 เบิกจ่ายไกด์',notifications:'🔔 การแจ้งเตือน',users:'👥 จัดการผู้ใช้',settings:'⚙️ ตั้งค่าราคา/ระบบ',audit:'🗂️ บันทึกการใช้งาน'};
 const PERM={
@@ -318,7 +319,7 @@ const PERM={
   payoutUndo:['superadmin'],
   editGuides:['superadmin','admin','guidemgr','staff'],
   payments:['superadmin','admin','finance'],
-  checkin:['superadmin','admin','finance','guidemgr','staff'],checkinUndo:['superadmin','admin'],
+  checkin:['superadmin','admin','finance','guidemgr','staff','checker'],checkinUndo:['superadmin','admin'],
   acctView:['superadmin','admin','finance'],acctPost:['superadmin','admin','finance'],acctSetup:['superadmin','finance'],lineRcpt:['superadmin','admin'],acctRev:['superadmin'],acctClose:['superadmin','finance'],refundApprove:['superadmin','admin'],refundPay:['superadmin','admin','finance'],
 };
 const me=()=>DB?.me||null;
@@ -632,7 +633,7 @@ function renderCheck(){
 }
 
 /* ========== ADMIN ========== */
-let calM=today().slice(0,7),calR={preset:'month',from:'',to:''},calSel='',qDate=addDays(today(),1),page='dashboard',dashTab='day',bkF={status:'all',q:'',from:addDays(today(),-15),to:today(),sort:'code_desc',slip:''},acc={preset:'month',from:'',to:''},payTab='unpaid',ntF='all',auF='all';
+let calDayInit=false,calM=today().slice(0,7),calR={preset:'month',from:'',to:''},calSel='',qDate=addDays(today(),1),page='dashboard',dashTab='day',bkF={status:'all',q:'',from:addDays(today(),-15),to:today(),sort:'code_desc',slip:''},acc={preset:'month',from:'',to:''},payTab='unpaid',ntF='all',auF='all';
 function renderLogin(){
   return `<form class="card login" data-form="login"><h2>เข้าสู่ระบบหลังบ้าน</h2>
   <div class="field"><label>ชื่อผู้ใช้</label><input name="username" autocomplete="username" autocapitalize="off"></div>
@@ -735,6 +736,7 @@ async function uploadTripPhoto(dataUrl){const blob=await (await fetch(dataUrl)).
 function renderAdmin(sub){
   const u=me();if(!u)return renderLogin();
   const pages=ROLES[u.role].pages;if(sub&&pages.includes(sub))page=sub;if(!pages.includes(page))page=pages[0];
+  if(u.role==='checker'&&!calDayInit){calDayInit=true;calR={preset:'day',from:'',to:''}} // เจ้าหน้าที่ตรวจ: เปิดมาเห็นรายการวันนี้ก่อน
   /* เมนูรวมกลุ่ม: แสดงรายการเดียวในเมนูซ้าย + แท็บย่อยด้านบนหน้า */
   const GROUPS=[{label:'💰 บัญชี',pages:['fin','accounting','journal','payouts','park','refund','expense','close','payments','village']},{label:'⚙️ ตั้งค่า',pages:['settings','content','backup']}]
     .map(g=>({...g,inn:g.pages.filter(p=>pages.includes(p))})).filter(g=>g.inn.length>1);

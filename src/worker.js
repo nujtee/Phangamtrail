@@ -94,7 +94,7 @@ export default {
     // รูปภาพจาก R2 (สลิปดูได้เฉพาะเจ้าหน้าที่)
     if (path.startsWith('/img/')) {
       const key = decodeURIComponent(path.slice(5));
-      if (key.startsWith('slips/')) { const a = await actorOf(req, env); if (!a || a.role === 'guide') return new Response('forbidden', { status: 403 }) }
+      if (key.startsWith('slips/')) { const a = await actorOf(req, env); if (!a || a.role === 'guide' || a.role === 'checker') return new Response('forbidden', { status: 403 }) }
       if (key.startsWith('trips/')) { const a = await actorOf(req, env); if (!a) return new Response('forbidden', { status: 403 }) }
       if (key.startsWith('acct/')) { const a = await actorOf(req, env); if (!a || !PERM.acctView.includes(a.role)) return new Response('forbidden', { status: 403 }) }
       const pub = !key.startsWith('slips/') && !key.startsWith('trips/') && !key.startsWith('acct/'), cache = caches.default, ck = new Request(url.origin + path);

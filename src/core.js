@@ -26,6 +26,7 @@ export const ROLES = {
   guidemgr: { label: 'ผู้จัดการไกด์', pages: ['dashboard', 'calendar', 'bookings', 'guides', 'notifications', 'audit'] },
   staff: { label: 'เจ้าหน้าที่ประสานงาน', pages: ['dashboard', 'calendar', 'content', 'bookings', 'guides', 'notifications'] },
   guide: { label: 'ไกด์', pages: ['mytrips'] },
+  checker: { label: 'เจ้าหน้าที่ตรวจก่อนเริ่มเดิน', pages: ['calendar'] }, // 1 ธ.ค. ผู้ใช้ขอ: เห็นเฉพาะหน้าปฏิทิน + กด "ผ่านการตรวจ"
 };
 export const PERM = {
   confirmPay: ['superadmin', 'admin', 'finance'],
@@ -48,7 +49,7 @@ export const PERM = {
   acctClose: ['superadmin', 'finance'], // กระทบยอดธนาคาร · ปิดงวด
   refundApprove: ['superadmin', 'admin'], // ยกเลิกและคืนเงิน (กำหนดยอดคืน)
   refundPay: ['superadmin', 'admin', 'finance'], // โอนคืนแล้ว + แนบสลิป
-  checkin: ['superadmin', 'admin', 'finance', 'guidemgr', 'staff'], // กด "ผ่านการตรวจ" ในวันเดินป่า (เจ้าหน้าที่หลังบ้านทุกบทบาท ยกเว้นไกด์)
+  checkin: ['superadmin', 'admin', 'finance', 'guidemgr', 'staff', 'checker'], // กด "ผ่านการตรวจ" ในวันเดินป่า (เจ้าหน้าที่หลังบ้านทุกบทบาท ยกเว้นไกด์)
   checkinUndo: ['superadmin', 'admin'], // ยกเลิกการกดผ่านการตรวจ (กดผิด)
 };
 const can = (actor, p) => !!actor && PERM[p].includes(actor.role);
@@ -516,6 +517,14 @@ export function adminState(db, actor) {
       bookings: db.bookings.filter(b => hasGuide(b, actor.guideId) && b.status !== 'cancelled'), audit: [],
       reqs: db.bookings.filter(b => pendReq(b).some(r => r.gid === actor.guideId)).map(b => { const r = pendReq(b).find(x => x.gid === actor.guideId); return { id: b.id, code: b.code, date: b.date, time: b.time, people: b.people, two: needG(b) > 1, fee: slotFee(b), exp: r.exp, at: r.at } }), // คำขอเปิดใช้ไกด์สำรองที่รอตอบ
       notifications: db.notifications.filter(n => n.guideId === actor.guideId && n.channel === 'push').slice(0, 100).map(n => ({ id: n.id, at: n.at, title: n.title, body: n.body, message: n.message, kind: n.kind || '', from: n.fromName || '', url: n.url || '' })),
+    };
+  }
+  if (actor.role === 'checker') { // เจ้าหน้าที่ตรวจก่อนเริ่มเดิน: เฉพาะข้อมูลที่หน้าปฏิทินใช้ (ไม่มีเบอร์โทร/อีเมล/สลิป/ยอดเงิน)
+    const K = ['id', 'code', 'date', 'time', 'people', 'pax', 'vehicles', 'motos', 'name', 'status', 'trip', 'promo', 'guideId', 'guide2Id', 'guidesNeeded', 'checked', 'createdAt'];
+    return {
+      ...base, settings: { ...db.settings, channels: {}, villageAcct: {}, acct: undefined, lineRcpt: undefined }, site: undefined,
+      guides: db.guides.map(g => ({ id: g.id, firstName: g.firstName, lastName: g.lastName, active: g.active, reserve: !!g.reserve, priority: g.priority })), users: [], unavail: [], audit: [], notifications: [], acct: null,
+      bookings: db.bookings.filter(b => b.status !== 'cancelled').map(b => Object.fromEntries(K.filter(k => b[k] !== undefined).map(k => [k, b[k]]))),
     };
   }
   return {
