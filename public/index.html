@@ -1508,10 +1508,41 @@ const LNK_ACT={
   lnkoff:async()=>{if(!await confirmBox('ยกเลิกการผูก LINE?','จะไม่ได้รับแจ้งเตือนทาง LINE อีก (ผูกใหม่ได้ทุกเมื่อ)','ยกเลิกการผูก','red'))return;call('lineMeUnlink',{})},
   lnkoffu:async el=>{const u=DB.users.find(x=>x.id===el.dataset.id);if(!await confirmBox('ยกเลิกการผูก LINE?',`${esc(u?.name||'')} จะไม่ได้รับแจ้งเตือนทาง LINE อีก`,'ยกเลิกการผูก','red'))return;call('lineMeUnlink',{id:el.dataset.id})},
 };
+/* ===== ตรวจสถานะ LINE OA (ผู้ดูแล): การเชื่อมต่อ · โควตาเดือนนี้ · ผู้รับแจ้งเตือน · ผลส่งจากระบบ ===== */
+let LST=null;
+function lineStatusHTML(){
+  if(!can('lineRcpt'))return '';
+  const hd=(btn)=>`<div class="row" style="justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:flex-start"><div><h3 style="margin:0">📡 สถานะ LINE OA</h3><p class="sm mut" style="margin:4px 0 0">ตรวจว่าทำไมแจ้งเตือน LINE ไม่ถึง: การเชื่อมต่อ · โควตาข้อความเดือนนี้ · ใครผูก LINE รับแจ้งเตือนแล้ว</p></div>${btn}</div>`;
+  const S=LST;
+  if(!S||S.loading)return `<div class="card">${hd(`<button class="btn" data-act="lnstat"${S?.loading?' disabled':''}>${S?.loading?'กำลังตรวจ…':'ตรวจสถานะ LINE'}</button>`)}</div>`;
+  const lim=S.quota?.type==='limited'?S.quota.value:null,used=S.used,full=lim!=null&&used!=null&&used>=lim,M=S.month||{};
+  const R=[...(S.staff||[]).map(u=>({...u,kind:ROLES[u.role]?.label||u.role})),...(S.rcpt||[]).map(r=>({...r,kind:'ผู้รับเพิ่มเติม'}))],nb=x=>x.linked&&x.ev?.newbook!==false;
+  const bad=[];
+  if(!S.token)bad.push('ยังไม่ได้ตั้งค่า LINE_CHANNEL_TOKEN ใน Cloudflare — ระบบส่ง LINE ไม่ได้เลย');
+  else if(S.info?.err)bad.push(S.info.err===401?'LINE_CHANNEL_TOKEN ไม่ถูกต้องหรือถูกยกเลิก — ออก token ใหม่ที่ LINE Developers แล้วใส่ใน Cloudflare':`ติดต่อ LINE ไม่ได้ (${S.info.err}${S.info.msg?' · '+esc(S.info.msg):''})`);
+  if(full)bad.push(`<b>โควตาข้อความ LINE OA เดือนนี้เต็มแล้ว (${used.toLocaleString()}/${lim.toLocaleString()})</b> — ข้อความใหม่ทั้งหมด (ไกด์และเจ้าหน้าที่) ส่งไม่ออกจนถึงต้นเดือนหน้า หรือจนกว่าจะอัปเกรดแพ็กเกจที่ LINE Official Account Manager`);
+  if(!R.some(nb))bad.push('ยังไม่มีใครผูก LINE และเปิดเรื่อง “มีการจองใหม่” — ระบบจึงไม่มีผู้รับแจ้งเตือนการจอง (ผูกได้ที่เมนู 📱 ฉัน → แจ้งเตือนทาง LINE)');
+  if(M.lastFail&&!bad.length)bad.push(`ส่งไม่สำเร็จล่าสุด ${fmtDT(M.lastFail.at)} ถึง ${esc(M.lastFail.to)}: ${esc(M.lastFail.status)}`);
+  const verdict=bad.length?`<div style="background:#fdecea;color:#8a1c1c;border-radius:10px;padding:10px 12px;margin:10px 0"><b>พบสาเหตุ</b><ul style="margin:6px 0 0;padding-left:20px">${bad.map(x=>`<li style="margin:3px 0">${x}</li>`).join('')}</ul></div>`
+    :`<div style="background:#e8f5ec;color:#1f5c40;border-radius:10px;padding:10px 12px;margin:10px 0">✅ การเชื่อมต่อปกติ และมีผู้รับแจ้งเตือนการจอง ${R.filter(nb).length} คน — ถ้ายังไม่ได้รับ: ตรวจว่าไม่ได้บล็อก LINE OA และกด “ส่งข้อความทดสอบ” ที่เมนู 📱 ฉัน</div>`;
+  const pct=lim?Math.min(100,Math.round((used||0)/lim*100)):0;
+  const quota=!S.token||S.info?.err?'<span class="mut">-</span>':S.quota?.err?`<span class="mut">อ่านโควตาไม่ได้ (${S.quota.err})</span>`:lim==null?`ใช้ไปแล้ว ${(used??0).toLocaleString()} ข้อความ · ไม่จำกัด`
+    :`<b style="color:${full?'#b42318':pct>=80?'#b7791f':'var(--g)'}">${(used??0).toLocaleString()} / ${lim.toLocaleString()}</b> ข้อความ${full?' · เต็มแล้ว':` · เหลือ ${(lim-(used||0)).toLocaleString()}`}<div style="height:8px;background:#eef1ec;border-radius:6px;margin-top:6px;overflow:hidden"><div style="height:100%;width:${pct}%;background:${full?'#d92d20':pct>=80?'#e0a526':'#2f7a55'}"></div></div><div class="sm mut" style="margin-top:4px">นับรวมข้อความที่ส่งจาก LINE OA Manager (บรอดแคสต์) ด้วย · LINE เริ่มนับใหม่ทุกต้นเดือน</div>`;
+  return `<div class="card">${hd(`<button class="btn ghost sm" data-act="lnstat">ตรวจอีกครั้ง</button>`)}${verdict}
+  <div class="tbl-wrap"><table>
+   <tr><td style="width:150px" class="mut">LINE OA</td><td>${!S.token?'<span class="mut">ยังไม่ได้ตั้งค่า</span>':S.info?.err?'<span style="color:#b42318">เชื่อมต่อไม่ได้</span>':`✅ ${esc(S.info?.name||'')} <span class="mut">${esc(S.info?.id||'')}</span>`}</td></tr>
+   <tr><td class="mut">โควตาเดือนนี้</td><td>${quota}</td></tr>
+   <tr><td class="mut">ระบบส่งเดือนนี้</td><td>ถึงไกด์ ${M.guide||0} · ถึงเจ้าหน้าที่/ผู้รับเพิ่มเติม ${M.staff||0}${M.fail?` · <span style="color:#b42318">ส่งไม่สำเร็จ ${M.fail}</span>`:''}${M.skip?` · <span class="mut">ไม่ได้ส่ง (ไกด์ยังไม่ผูก ฯลฯ) ${M.skip}</span>`:''}</td></tr>
+  </table></div>
+  <h4 style="margin:14px 0 6px">ผู้รับแจ้งเตือน LINE (หลังบ้าน)</h4>
+  <div class="tbl-wrap"><table><tr><th>ชื่อ</th><th>ประเภท</th><th>LINE</th><th>มีการจองใหม่</th><th>สลิปรอตรวจ</th><th>ชำระเงินสำเร็จ</th></tr>
+   ${R.map(x=>`<tr><td>${esc(x.name)}</td><td class="sm">${esc(x.kind)}</td><td>${x.linked?badge(['ผูกแล้ว','b-ok']):badge(['ยังไม่ผูก','b-gray'])}</td>${['newbook','slipwait','paid'].map(k=>`<td class="sm">${!x.linked?'<span class="mut">-</span>':x.ev?.[k]===false?'<span class="mut">ปิด</span>':'✅'}</td>`).join('')}</tr>`).join('')||'<tr><td colspan="6" class="mut">ไม่มี</td></tr>'}
+  </table></div></div>`;
+}
 function pNotifications(){
   const L=DB.notifications.filter(n=>ntF==='all'||n.channel===ntF).slice(0,80);
   return `<div class="hd"><h2>การแจ้งเตือน</h2><div class="tabs">${[['all','ทั้งหมด'],['line','LINE'],['email','อีเมล'],['push','แอป']].map(([k,l])=>`<button data-act="ntf" data-k="${k}" class="${ntF===k?'on':''}">${l}</button>`).join('')}</div></div>
-  <div class="card"><p class="mut sm" style="margin-top:0">ส่งผ่าน LINE OA และอีเมลทันทีที่มีการมอบหมาย/เปลี่ยนแปลงงาน · เตือนอีกครั้ง 18:00 คืนก่อนเดินป่า · สถานะ “ยังไม่ผูก” = ไกด์ยังไม่ได้พิมพ์เบอร์ใน LINE OA</p>
+  ${lineStatusHTML()}<div class="card"><p class="mut sm" style="margin-top:0">ส่งผ่าน LINE OA และอีเมลทันทีที่มีการมอบหมาย/เปลี่ยนแปลงงาน · เตือนอีกครั้ง 18:00 คืนก่อนเดินป่า · สถานะ “ยังไม่ผูก” = ไกด์ยังไม่ได้พิมพ์เบอร์ใน LINE OA</p>
   ${L.map(n=>`<div style="padding:8px 0;border-bottom:1px solid #eef1ec"><div class="row" style="gap:8px">${n.channel==='line'?badge(['LINE','b-ok']):n.channel==='push'?badge(['แอป','b-gray']):badge(['Email','b-blue'])}<b>${esc(n.guideId?gName(DB,n.guideId):n.custName?'ลูกค้า: '+n.custName:(n.toLabel||'-'))}</b><span class="mut sm">→ ${esc(n.toLabel||n.to)} · ${fmtDT(n.at)}</span>${n.status?badge([n.status,n.status==='ส่งแล้ว'?'b-ok':n.status==='pending'?'b-gray':'b-warn']):''}</div><div class="msg">${esc(n.message)}</div></div>`).join('')||'<div class="empty">ยังไม่มี</div>'}</div>`;
 }
 
@@ -1922,6 +1953,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
   bkvcsv:()=>bkvCSV(),
   bkclear:()=>{Object.assign(bkF,{status:'all',q:'',from:addDays(today(),-15),to:today(),slip:''});render()},
   ntf:el=>{ntF=el.dataset.k;render()},
+  lnstat:async()=>{LST={loading:true};render();const r=await post('/api/admin/lineStatus',{});if(!r.ok){LST=null;render();toast(r.error||'ตรวจสถานะไม่ได้');return}LST=r;render()},
   sliprecheck:async el=>{const id=el.dataset.id;el.disabled=true;el.textContent='⏳ กำลังตรวจกับ EasySlip…';
     const r=await api('/api/admin/sliprecheck',{method:'POST',body:JSON.stringify({id})});
     if(r.state)DB=r.state;if(!r.ok){el.disabled=false;el.textContent='🔄 ส่งตรวจซ้ำ';return toast(r.error||'ส่งตรวจซ้ำไม่สำเร็จ')}

@@ -22,6 +22,8 @@ export async function verifyPw(pw, stored) {
 const json = (o, status = 200, headers = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers } });
 const cookieOf = (req, name) => (req.headers.get('cookie') || '').split(/;\s*/).map(x => x.split('=')).find(([k]) => k === name)?.[1];
 
+/* เหตุผลที่ LINE ส่งไม่สำเร็จ (อ่านง่าย) */
+const lineErr = (st, m) => { m = String(m || ''); return st === 429 ? (/monthly limit/i.test(m) ? ' — โควตาข้อความ LINE OA เดือนนี้เต็ม' : ' — ส่งถี่เกินไป') : st === 401 ? ' — LINE_CHANNEL_TOKEN ไม่ถูกต้องหรือถูกยกเลิก' : st === 403 ? ' — ช่อง LINE ไม่มีสิทธิ์ส่งข้อความ' : m ? ' — ' + m.slice(0, 80) : '' };
 export class Engine extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env); this.env = env; this.sql = ctx.storage.sql; this.db = null; this.cache = null; this.fails = new Map();
@@ -137,7 +139,7 @@ export class Engine extends DurableObject {
         if (n.channel === 'line') {
           if (!env.LINE_CHANNEL_TOKEN) n.status = 'ยังไม่ได้ตั้งค่า LINE OA';
           else if (!n.to) n.status = 'ไกด์ยังไม่ได้ผูก LINE กับ OA';
-          else { const r = await fetch('https://api.line.me/v2/bot/message/push', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${env.LINE_CHANNEL_TOKEN}` }, body: JSON.stringify({ to: n.to, messages: [{ type: 'text', text: n.message }] }) }); n.status = r.ok ? 'ส่งแล้ว' : `ส่งไม่สำเร็จ (${r.status})` }
+          else { const r = await fetch(`${env.LINE_API_URL || 'https://api.line.me'}/v2/bot/message/push`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${env.LINE_CHANNEL_TOKEN}` }, body: JSON.stringify({ to: n.to, messages: [{ type: 'text', text: n.message }] }) }); n.status = r.ok ? 'ส่งแล้ว' : `ส่งไม่สำเร็จ (${r.status}${lineErr(r.status, (await r.json().catch(() => ({}))).message)})` }
         } else if (n.channel === 'push') {
           n.status = await this.pushDeliver(n);
         } else if (n.channel === 'email') {
@@ -249,6 +251,31 @@ export class Engine extends DurableObject {
             } catch (e) { this.esq = { t: Date.now() - 540e3, v: { provider: 'EasySlip', error: 'ติดต่อ EasySlip ไม่ได้' } } }
           }
           return json(this.esq.v);
+        }
+        if (path === '/api/admin/lineStatus') { // ตรวจสถานะ LINE OA: token · โควตาเดือนนี้ · ผู้รับแจ้งเตือน · ผลส่งจากระบบเดือนนี้
+          if (!PERM.lineRcpt.includes(actor.role)) return json({ error: 'ไม่มีสิทธิ์' }, 403);
+          const tok = this.env.LINE_CHANNEL_TOKEN, out = { token: !!tok, secret: !!this.env.LINE_CHANNEL_SECRET };
+          if (tok) {
+            const g = async p => { try { const r = await fetch((this.env.LINE_API_URL || 'https://api.line.me') + p, { headers: { authorization: `Bearer ${tok}` } }); return { st: r.status, j: await r.json().catch(() => ({})) } } catch (e) { return { st: 0, j: { message: e.message } } } };
+            const [info, quota, used] = await Promise.all([g('/v2/bot/info'), g('/v2/bot/message/quota'), g('/v2/bot/message/quota/consumption')]);
+            out.info = info.st === 200 ? { name: info.j.displayName || '', id: info.j.basicId || '' } : { err: info.st, msg: info.j.message || '' };
+            out.quota = quota.st === 200 ? { type: quota.j.type, value: quota.j.value ?? null } : { err: quota.st };
+            out.used = used.st === 200 ? used.j.totalUsage ?? null : null;
+          }
+          const db = await this.load();
+          out.staff = db.users.filter(u => u.active && u.role !== 'guide').map(u => ({ name: u.name, role: u.role, linked: !!u.lineUserId, ev: u.lineEv || {} }));
+          out.rcpt = (db.settings.lineRcpt || []).map(r => ({ name: r.name, linked: !!r.lineUserId, ev: r.ev || {} }));
+          out.oa = String(db.settings.lineOa || '');
+          const d = new Date(Date.now() + 7 * 3600e3), from = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) - 7 * 3600e3).toISOString(); // ต้นเดือน (เวลาไทย)
+          const c = { guide: 0, staff: 0, fail: 0, skip: 0, lastFail: null, lastOk: null };
+          for (const r of this.sql.exec('SELECT json FROM notif ORDER BY n').toArray()) {
+            const n = JSON.parse(r.json); if (n.channel !== 'line' || !(n.at >= from)) continue;
+            if (n.status === 'ส่งแล้ว') { n.guideId ? c.guide++ : c.staff++; c.lastOk = n.at }
+            else if (/^ส่งไม่สำเร็จ/.test(n.status || '')) { c.fail++; c.lastFail = { at: n.at, status: n.status, to: n.toLabel || '' } }
+            else c.skip++;
+          }
+          out.month = c;
+          return json(out);
         }
         if (path === '/api/admin/sliprecheck' && req.method === 'POST') { // เจ้าหน้าที่กด "ส่งตรวจซ้ำ" → ตรวจกับ EasySlip อีกรอบ
           if (!PERM.confirmPay.includes(actor.role)) return json({ error: 'ไม่มีสิทธิ์ทำรายการนี้' }, 403);
