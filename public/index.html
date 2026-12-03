@@ -466,7 +466,7 @@ function renderHome(){const S=PUB.site,s=PUB.settings,h=S.home,imgs=S.gallery.im
    <div class="stat"><div class="k">ไกด์ชุมชน</div><div class="v">${PUB.guideCount} คน</div><div class="s">พาเดินทุกกลุ่ม</div></div></div>
   <div class="card"><p class="prose" style="margin:0">${esc(h.intro)}</p></div>
   <div class="card"><div class="hd"><h2>ภาพบรรยากาศ</h2><a href="#gallery">ดูทั้งหมด →</a></div><div class="gal">${imgs.map(g=>`<figure data-act="lb" data-src="${g.id}">${siteImg(g.src,g.caption)}</figure>`).join('')}</div></div>
-  ${S.stays.length?`<div class="card"><div class="hd"><h2>บ้านพัก</h2><a href="#stay">ดูทั้งหมด →</a></div><div class="gal">${S.stays.map(x=>`<a href="#stay" style="text-decoration:none;color:inherit"><figure style="cursor:pointer">${siteImg(x.imgs[0]||ph(x.name,40),x.name)}<figcaption>${esc(x.name)}</figcaption></figure></a>`).join('')}</div></div>`:''}`}
+  ${S.stays.length?`<div class="card"><div class="hd"><h2>บ้านพัก</h2><a href="#stay">ดูทั้งหมด →</a></div><div class="gal">${S.stays.map(x=>`<a href="#stay" data-stay="${x.id}" style="text-decoration:none;color:inherit"><figure style="cursor:pointer">${siteImg(x.imgs[0]||ph(x.name,40),x.name)}<figcaption>${esc(x.name)}</figcaption></figure></a>`).join('')}</div></div>`:''}`}
 let galCat='all';
 function renderGallery(){const G=PUB.site.gallery,L=G.imgs.filter(g=>galCat==='all'||g.cat===galCat);
   return `<div class="hd"><h2>รวมภาพ</h2><span class="mut sm">${L.length} รูป</span></div>
@@ -474,9 +474,9 @@ function renderGallery(){const G=PUB.site.gallery,L=G.imgs.filter(g=>galCat==='a
   ${L.length?`<div class="gal">${L.map(g=>`<figure data-act="lb" data-src="${g.id}">${siteImg(g.src,g.caption)}${g.caption?`<figcaption>${esc(g.caption)}</figcaption>`:''}</figure>`).join('')}</div>`:'<div class="card empty">ยังไม่มีรูปในหมวดนี้</div>'}`}
 function renderStay(){const L=PUB.site.stays;
   return `<div class="hd"><h2>บ้านพัก</h2><span class="mut sm">ที่พักใกล้ผาแง่ม · ติดต่อและจองกับที่พักโดยตรง</span></div>
-  ${L.map(x=>`<div class="card stay"><div class="ph">${(x.imgs.length?x.imgs:[ph(x.name,40)]).slice(0,4).map(src=>`<img src="${src}" alt="${esc(x.name)}" data-act="lbsrc">`).join('')}</div>
+  ${L.map(x=>`<div class="card stay" id="st-${x.id}"><div class="ph">${(x.imgs.length?x.imgs:[ph(x.name,40)]).slice(0,4).map(src=>`<img src="${src}" alt="${esc(x.name)}" data-act="lbsrc">`).join('')}</div>
    <div class="bd"><h2 style="margin:0 0 6px">${esc(x.name)}</h2>${x.price?`<div class="badge b-ok" style="font-size:13px;margin-bottom:8px">${esc(x.price)}</div>`:''}<p class="prose" style="margin:0 0 10px">${esc(x.desc)}</p>
-   ${x.phone?`<p class="sm" style="margin:0 0 10px">📞 ${esc(x.phone)}</p>`:''}${x.link?`<a class="btn" href="${esc(x.link)}" target="_blank" rel="noopener">ดูรายละเอียด / จองที่พัก ↗</a><div class="sm mut" style="margin-top:4px;word-break:break-all">${esc(x.link)}</div>`:''}</div></div>`).join('')||'<div class="card empty">ยังไม่มีข้อมูลบ้านพัก</div>'}`}
+   ${x.phone?`<p class="sm" style="margin:0 0 10px">📞 ${esc(x.phone)}</p>`:''}${x.link?`<a class="btn" href="${esc(x.link)}" target="_blank" rel="noopener" style="display:inline-block;text-decoration:none">ดูรายละเอียด / จองที่พัก ↗</a><div class="sm mut" style="margin-top:6px;word-break:break-all">${esc(x.link)}</div>`:''}</div></div>`).join('')||'<div class="card empty">ยังไม่มีข้อมูลบ้านพัก</div>'}`}
 function orgTree(parent){const kids=PUB.site.org.filter(o=>(o.parent||'')===parent).sort((a,b)=>a.order-b.order);if(!kids.length)return '';
   return `<ul>${kids.map(o=>`<li><div class="node">${o.photo?`<img src="${o.photo}" alt="">`:''}<b>${esc(o.name)}</b><span>${esc(o.pos)}</span></div>${orgTree(o.id)}</li>`).join('')}</ul>`}
 function renderAbout(){const a=PUB.site.about;
@@ -1795,6 +1795,8 @@ function pAudit(){const L=DB.audit.filter(a=>auF==='all'||a.action===auF).slice(
   <div class="card"><div class="tbl-wrap"><table><tr><th>เวลา</th><th>ผู้ใช้</th><th>การกระทำ</th><th>รายละเอียด</th></tr>${L.map(a=>`<tr><td class="sm">${fmtDT(a.at)}</td><td>${esc(a.userName)}</td><td>${badge([AUL[a.action]||a.action,'b-gray'])}</td><td class="sm">${esc(a.detail)}</td></tr>`).join('')||'<tr><td colspan="4" class="empty">ยังไม่มี</td></tr>'}</table></div></div>`}
 
 /* ========== render / routing ========== */
+let lastSec=null,stayGo=null;
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[data-stay]');if(a)stayGo=a.dataset.stay});
 function render(){{document.body.classList.toggle('mob',!!(DB&&me()&&['guide','guidemgr'].includes(me().role)));const na=document.getElementById('navAdmin');if(na)na.textContent=DB?'หลังบ้าน':'Login';const bi=document.getElementById('brandIcon'),lg=PUB?.site?.logo||'';if(bi&&bi.dataset.v!==lg){bi.dataset.v=lg;bi.innerHTML=lg?`<img class="logo" src="${lg}" alt="โลโก้">`:'⛰️';let fi=document.querySelector('link[rel=icon]');if(fi&&lg)fi.href=lg}}
   const h=location.hash.slice(1)||'home',app=document.getElementById('app');
   if(!booted||!PUB){app.innerHTML='<div class="empty">กำลังโหลด…</div>';return}
@@ -1802,6 +1804,10 @@ function render(){{document.body.classList.toggle('mob',!!(DB&&me()&&['guide','g
   const sec=h.startsWith('admin')?'admin':['check','book','gallery','stay','about'].includes(h)?h:'home';
   document.querySelectorAll('#topnav a').forEach(a=>a.classList.toggle('on',a.dataset.nav===sec));
   app.innerHTML=sec==='admin'?renderAdmin(h.split('-')[1]):({check:renderCheck,book:renderBook,gallery:renderGallery,stay:renderStay,about:renderAbout,home:renderHome})[sec]();
+  if(sec!==lastSec){const first=lastSec===null;lastSec=sec;if(!first&&sec!=='admin'){ // เปลี่ยนหน้า → เริ่มบนสุด (เดิมค้างตำแหน่งเลื่อนของหน้าก่อน) · กดบ้านพักจากหน้าแรก → ไปที่การ์ดนั้น
+    const el=sec==='stay'&&stayGo&&document.getElementById('st-'+stayGo),i=el?[...document.querySelectorAll('.card.stay')].indexOf(el):-1;
+    scrollTo(0,i>0?Math.max(0,el.getBoundingClientRect().top+scrollY-(document.querySelector('.topbar')?.offsetHeight||0)-12):0)}
+    stayGo=null}
   const q=document.getElementById('qr');
   if(q){try{const c=qrcode(0,'M');c.addData(q.dataset.payload);c.make();q.innerHTML=c.createSvgTag({cellSize:5,margin:2});const sv=q.querySelector('svg');sv.style.width='220px';sv.style.height='220px';sv.style.display='block'}catch(e){q.textContent=q.dataset.payload}}
 }
