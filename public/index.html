@@ -312,7 +312,7 @@ const ROLES={
   superadmin:{label:'ผู้ดูแลระบบสูงสุด',pages:['dashboard','calendar','content','bookings','guides','fin','accounting','journal','payouts','park','refund','expense','close','payments','village','notifications','users','settings','backup','audit','me']},
   admin:{label:'ผู้ดูแลระบบ',pages:['dashboard','calendar','content','bookings','guides','fin','accounting','journal','payouts','park','refund','expense','close','payments','village','notifications','settings','backup','audit','me']},
   finance:{label:'เจ้าหน้าที่บัญชี/การเงิน',pages:['dashboard','calendar','bookings','fin','accounting','journal','payouts','park','refund','expense','close','payments','village','backup','audit','me']},
-  guidemgr:{label:'ผู้จัดการไกด์',pages:['today','dashboard','calendar','bookings','guides','notifications','audit','me']},
+  guidemgr:{label:'ผู้จัดการไกด์',pages:['today','dashboard','calendar','bookings','guides','payouts','notifications','audit','me']},
   staff:{label:'เจ้าหน้าที่ประสานงาน',pages:['dashboard','calendar','content','bookings','guides','notifications','me']},
   guide:{label:'ไกด์',pages:['today','mytrips','inbox','earn','me']},
   checker:{label:'เจ้าหน้าที่ตรวจก่อนเริ่มเดิน',pages:['calendar']}
@@ -325,6 +325,7 @@ const PERM={
   cancel:['superadmin','admin','staff'],
   tripAdmin:['superadmin','admin','guidemgr'],
   payout:['superadmin','admin','finance'],
+  payoutGuide:['superadmin','admin','finance','guidemgr'],
   payoutUndo:['superadmin'],
   editGuides:['superadmin','admin','guidemgr','staff'],
   payments:['superadmin','admin','finance'],
@@ -775,7 +776,7 @@ function renderAdmin(sub){
   return `<div class="admin"><aside class="side"><div class="who"><b>${esc(u.name)}</b><span class="mut sm">${ROLES[u.role].label}</span></div>
    ${pages.filter(p=>{const g=grpOf(p);return !g||p===g.inn[0]}).map(p=>{const g=grpOf(p);return g?`<a href="#admin-${g.inn[0]}" class="${g===cur?'on':''}">${g.label}</a>`:`<a href="#admin-${p}" class="${p===page?'on':''}">${PAGES[p]}</a>`}).join('')}
    <a href="#admin" data-act="reloaddata">🔄 โหลดข้อมูลล่าสุด</a><a href="#admin" data-act="chpw">🔑 เปลี่ยนรหัสผ่าน</a><a href="#admin" data-act="logout" style="color:var(--red)">ออกจากระบบ</a></aside><section>${body}</section></div>
-   <nav class="bnav">${(u.role==='guide'?[['today','📍','วันนี้'],['mytrips','🥾','งาน'],['inbox','🔔','แจ้งเตือน'],['earn','💵','รายได้'],['me','📱','ฉัน']]:[['today','📍','วันนี้'],['bookings','📋','การจอง'],['guides','🧭','ไกด์'],['me','📱','ฉัน']]).filter(([p])=>pages.includes(p)).map(([p,i,l])=>`<a href="#admin-${p}" class="${p===page?'on':''}" style="position:relative"><b>${i}</b>${l}${p==='inbox'&&unreadN()?`<span class="nbadge">${unreadN()}</span>`:''}</a>`).join('')}</nav>`;
+   <nav class="bnav">${(u.role==='guide'?[['today','📍','วันนี้'],['mytrips','🥾','งาน'],['inbox','🔔','แจ้งเตือน'],['earn','💵','รายได้'],['me','📱','ฉัน']]:[['today','📍','วันนี้'],['bookings','📋','การจอง'],['guides','🧭','ไกด์'],['payouts','🏦','เบิกจ่าย'],['me','📱','ฉัน']]).filter(([p])=>pages.includes(p)).map(([p,i,l])=>`<a href="#admin-${p}" class="${p===page?'on':''}" style="position:relative"><b>${i}</b>${l}${p==='inbox'&&unreadN()?`<span class="nbadge">${unreadN()}</span>`:''}</a>`).join('')}</nav>`;
 }
 const live=()=>DB.bookings.filter(b=>b.status!=='cancelled');
 const gPaidOf=L=>L.reduce((a,b)=>a+gSlots(b).filter(x=>x.po.paid).reduce((s,x)=>s+x.amt,0),0);
@@ -1094,7 +1095,7 @@ function pPayouts(){
    <td>${g.accountNo?`${esc(g.bankName)}<div><b>${esc(g.accountNo)}</b> <button class="btn ghost sm" data-act="copy" data-v="${esc(g.accountNo)}">คัดลอก</button></div>`:'<span style="color:var(--red)">ยังไม่มีเลขบัญชี — ให้ผู้จัดการไกด์เพิ่มก่อนจ่าย</span>'}</td><td>${esc(g.phone)}</td>
    <td class="sm">${b.trip==='completed'?`เริ่ม ${fmtDT(b.startedAt)}<br>จบ ${fmtDT(b.endedAt)}`:`${trB(b)}<br>${esc(b.closeNote||'')}`}</td><td class="num"><b>${baht(b._amt)}</b></td>
    <td>${b._po.paid?`${badge(['จ่ายแล้ว','b-ok'])}<div class="sm mut">โดย ${esc(b._po.paidByName)}<br>${fmtDT(b._po.paidAt)}${b._po.ref?`<br>อ้างอิง ${esc(b._po.ref)}`:''}</div>${can('payoutUndo')?`<button class="btn ghost sm" data-act="payundo" data-id="${b.id}" data-slot="${b._slot}">ยกเลิกการยืนยัน</button>`:''}`:
-     can('payout')?`<button class="btn sm" data-act="paygd" data-id="${b.id}" data-slot="${b._slot}">ยืนยันชำระเงินให้ไกด์แล้ว</button>`:badge(['รอจ่าย','b-warn'])}</td></tr>`}).join('')}${VR.length||L.length?'':`<tr><td colspan="7" class="empty">ไม่มีรายการ</td></tr>`}</table></div></div>
+     can('payoutGuide')?`<button class="btn sm" data-act="paygd" data-id="${b.id}" data-slot="${b._slot}">ยืนยันชำระเงินให้ไกด์แล้ว</button>`:badge(['รอจ่าย','b-warn'])}</td></tr>`}).join('')}${VR.length||L.length?'':`<tr><td colspan="7" class="empty">ไม่มีรายการ</td></tr>`}</table></div></div>
   <div class="card"><h3>Log การยืนยันจ่ายเงิน</h3>${logs.length?`<div class="tbl-wrap"><table><tr><th>เวลา</th><th>ผู้ดูแลระบบ</th><th>รายละเอียด</th></tr>${logs.map(a=>`<tr><td class="sm">${fmtDT(a.at)}</td><td><b>${esc(a.userName)}</b></td><td class="sm">${esc(a.detail)}</td></tr>`).join('')}</table></div>`:'<div class="empty">ยังไม่มี</div>'}</div>`;
 }
 

@@ -23,7 +23,7 @@ export const ROLES = {
   superadmin: { label: 'ผู้ดูแลระบบสูงสุด', pages: ['dashboard', 'calendar', 'content', 'bookings', 'guides', 'fin', 'accounting', 'journal', 'payouts', 'park', 'refund', 'expense', 'close', 'payments', 'village', 'notifications', 'users', 'settings', 'backup', 'audit'] },
   admin: { label: 'ผู้ดูแลระบบ', pages: ['dashboard', 'calendar', 'content', 'bookings', 'guides', 'fin', 'accounting', 'journal', 'payouts', 'park', 'refund', 'expense', 'close', 'payments', 'village', 'notifications', 'settings', 'backup', 'audit'] },
   finance: { label: 'เจ้าหน้าที่บัญชี/การเงิน', pages: ['dashboard', 'calendar', 'bookings', 'fin', 'accounting', 'journal', 'payouts', 'park', 'refund', 'expense', 'close', 'payments', 'village', 'backup', 'audit'] },
-  guidemgr: { label: 'ผู้จัดการไกด์', pages: ['dashboard', 'calendar', 'bookings', 'guides', 'notifications', 'audit'] },
+  guidemgr: { label: 'ผู้จัดการไกด์', pages: ['dashboard', 'calendar', 'bookings', 'guides', 'payouts', 'notifications', 'audit'] }, // 4 ธ.ค. เพิ่มหน้าเบิกจ่ายไกด์
   staff: { label: 'เจ้าหน้าที่ประสานงาน', pages: ['dashboard', 'calendar', 'content', 'bookings', 'guides', 'notifications'] },
   guide: { label: 'ไกด์', pages: ['mytrips'] },
   checker: { label: 'เจ้าหน้าที่ตรวจก่อนเริ่มเดิน', pages: ['calendar'] }, // 1 ธ.ค. ผู้ใช้ขอ: เห็นเฉพาะหน้าปฏิทิน + กด "ผ่านการตรวจ"
@@ -35,6 +35,7 @@ export const PERM = {
   cancel: ['superadmin', 'admin', 'staff'],
   tripAdmin: ['superadmin', 'admin', 'guidemgr'],
   payout: ['superadmin', 'admin', 'finance'],
+  payoutGuide: ['superadmin', 'admin', 'finance', 'guidemgr'], // ยืนยันจ่ายค่าไกด์ (ผู้จัดการไกด์ได้ตั้งแต่ 4 ธ.ค.) · โอนหมู่บ้านยังใช้ payout
   payoutUndo: ['superadmin'],
   editGuides: ['superadmin', 'admin', 'guidemgr', 'staff'],
   users: ['superadmin'],
@@ -986,7 +987,7 @@ export const adminActions = {
     return { msg: 'สิ้นสุดการเดินทางแล้ว' };
   },
   payGuide(db, p) { // slot 1 = ไกด์หลัก (split.guide) · slot 2 = ไกด์คนที่ 2 (split.guide2)
-    need(db.$actor, 'payout'); const b = byId(db, p.id), two = +p.slot === 2, g = gObj(db, two ? b.guide2Id : b.guideId) || fail('ไม่พบไกด์'), pk = two ? 'payout2' : 'payout', amt = two ? +b.split.guide2 || 0 : b.split.guide;
+    need(db.$actor, 'payoutGuide'); const b = byId(db, p.id), two = +p.slot === 2, g = gObj(db, two ? b.guide2Id : b.guideId) || fail('ไม่พบไกด์'), pk = two ? 'payout2' : 'payout', amt = two ? +b.split.guide2 || 0 : b.split.guide;
     if (b.status !== 'paid' || !isDone(b)) fail('จ่ายได้เมื่อจบงานแล้วเท่านั้น'); if (b[pk]?.paid) fail('รายการนี้จ่ายแล้ว');
     if (!g.accountNo) fail('ไกด์ยังไม่มีเลขบัญชี — ให้ผู้จัดการไกด์เพิ่มก่อน');
     const ref = str(p.ref, 80); b[pk] = { paid: true, paidAt: nowISO(), paidBy: db.$actor.id, paidByName: db.$actor.name, ref };
