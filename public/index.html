@@ -838,9 +838,9 @@ function pDashboard(){
    <div class="stat"><div class="k">รายรับเดือนนี้</div><div class="v" style="color:var(--g)">${baht(revenueOf(moB))}</div><div class="s">ชำระแล้ว ${moB.filter(b=>b.status==='paid').length} กลุ่ม</div></div>
   </div>
   ${revChart()}
-  <div class="card"><h3>รายรับ (ชำระแล้ว ตามวันเดินป่า)</h3><div class="grid3">
-   ${[['วันนี้',[t,t]],['สัปดาห์นี้',wk],['เดือนนี้',mo]].map(([k,r])=>{const x=L.filter(b=>inR(b.date,r)&&b.status==='paid');const sum=f=>x.reduce((a,b)=>a+f(b),0);
-     return `<div class="stat" style="background:#fafbf9"><div class="k">${k}</div><div class="v">${baht(sum(b=>b.total))}</div><div class="s">ไกด์ ${baht(sum(gTotal))} · หมู่บ้าน ${baht(sum(b=>b.split.village))} · อุทยาน ${baht(sum(b=>b.split.park))} · ค่าเข้า ${baht(sum(b=>b.entryTotal))} · ค่ารถ ${baht(sum(b=>b.vehicleTotal||0))}</div></div>`}).join('')}
+  <div class="card"><h3>รายรับ (ชำระแล้ว ตามวันเดินป่า)</h3><div class="grid4">
+   ${[['วันนี้',[t,t]],['สัปดาห์นี้',wk],['เดือนนี้',mo],['ทั้งหมด',null]].map(([k,r])=>{const x=L.filter(b=>(!r||inR(b.date,r))&&b.status==='paid');const sum=f=>x.reduce((a,b)=>a+f(b),0); // ทั้งหมด = ทุกการจองที่ชำระแล้ว (ทุกวันเดิน รวมที่ยังไม่ถึงวัน)
+     return `<div class="stat" style="background:${r?'#fafbf9':'#eef6f1;border-color:#cfe3d6'}"><div class="k">${k}${r?'':` <span class="sm mut">· ${x.length} กลุ่ม</span>`}</div><div class="v"${r?'':' style="color:var(--g)"'}>${baht(sum(b=>b.total))}</div><div class="s">${[['ไกด์',sum(gTotal)],['หมู่บ้าน',sum(b=>b.split.village)],['อุทยาน',sum(b=>b.split.park)],['ค่าเข้า',sum(b=>b.entryTotal)],['ค่ารถ',sum(b=>b.vehicleTotal||0)]].map(([l,v])=>`<span style="white-space:nowrap">${l} ${baht(v)}</span>`).join(' · ')}</div></div>`}).join('')}
   </div></div>
   <div class="card"><div class="hd"><h3>ผู้ที่จะเดินป่าพรุ่งนี้ · ${fmtDate(tm)}</h3><span class="badge b-blue">${tmB.length} กลุ่ม / ${tmB.reduce((a,b)=>a+b.people,0)} คน</span></div>
    ${tmB.length?`<div class="tbl-wrap"><table><tr><th>เวลา</th><th>รหัส</th><th>ผู้จอง</th><th>โทร</th><th class="num">คน</th><th>ชำระ</th><th>ไกด์</th></tr>
