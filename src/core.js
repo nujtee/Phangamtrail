@@ -360,18 +360,30 @@ function streamNext(db, ptr, b, skip) {
   for (let k = 0; k < G.length; k++) { const g = G[(st + k) % G.length]; if (!sk.includes(g.id) && (!b || !guideBlocked(db, g.id, b.date, b.time, b.id, b))) return g }
   return null;
 }
-/* ===== คิวรอช่วยเหลือฉุกเฉิน (5 ธ.ค.): ต่อจากไกด์หลักคนสุดท้ายที่ได้เดินวันนั้นในคิววน เว้น SB_SKIP คนถัดไป แล้ว SB_N คนต่อมาเป็นเวร
-   เช่น วันนี้ไกด์ 1–4 ได้เดิน → เว้น 5, 6 → เวร 7, 8 · ข้ามคนที่ไม่ว่างวันนั้น/มีงานเดินวันนั้น · คำนวณใหม่ทุกครั้ง (มีกลุ่มเพิ่ม/ไกด์ไม่ว่าง → เวรขยับตาม) ===== */
+/* ===== คิวเร่งด่วน + คิวรอช่วยเหลือฉุกเฉิน (5 ธ.ค.) =====
+   คิวเร่งด่วน: การจองที่จองล่วงหน้าต่ำกว่า urgentHours (12 ชม.) ไม่ใช้คิวปกติ — ได้ไกด์ถัดจาก "ไกด์คนสุดท้ายของคิวปกติ" ของวันนั้น
+     เช่น คิวปกติวันนี้ถึงคนที่ 4 (พรุ่งนี้คนที่ 5, 6 มีงานคิวปกติ) → งานเร่งด่วนวันนี้ได้คนที่ 5, 6, … · งานคิวปกติวันอื่นยังอยู่ · คิวปกติไม่ขยับ
+   คิวรอช่วยเหลือฉุกเฉิน: ต่อจากไกด์คนสุดท้ายของคิวปกติวันนั้น เว้น SB_SKIP คน (สำรองไว้รับคิวเร่งด่วน) แล้ว SB_N คนต่อมาเป็นเวร
+   ข้ามคนที่ไม่ว่างวันนั้น/มีงานคิวปกติวันนั้น · เวรข้ามคนที่รับงานเร่งด่วนเกิน 2 ช่องด้วย · คำนวณใหม่ทุกครั้ง */
 export const SB_N = 2, SB_SKIP = 2;
-export function standbyFor(db, date) {
-  const G = activeGuides(db); if (!G.length) return [];
-  const day = db.bookings.filter(b => b.date === date && b.status !== 'cancelled' && b.qn != null && !b.promo).sort((a, b) => qKey(a).localeCompare(qKey(b)));
-  const main = b => [b.guide2Id, b.guideId].find(id => id && G.some(g => g.id === id)), withG = day.filter(main); if (!withG.length) return [];
-  const busy = new Set(day.filter(b => b.trip !== 'paidcancel').flatMap(gIds)), last = [...withG].reverse().find(b => !b.manual) || withG[withG.length - 1];
-  const i = G.findIndex(g => g.id === main(last)), out = []; let sk = 0;
-  for (let k = 1; k < G.length && out.length < SB_N; k++) { const g = G[(i + k) % G.length]; if (busy.has(g.id) || unavailOn(db, g.id, date)) continue; if (sk < SB_SKIP) { sk++; continue } out.push(g.id) }
-  return out;
+const urgH = db => +(db.settings.urgentHours ?? 12);
+export const isUrgentAt = (db, date, time, at = Date.now()) => urgH(db) > 0 && atBKK(date, time).getTime() - at < urgH(db) * 3600e3;
+export function dayQueue(db, date) {
+  const G = activeGuides(db); if (!G.length) return null;
+  const main = b => [b.guide2Id, b.guideId].find(id => id && G.some(g => g.id === id));
+  const live = db.bookings.filter(b => b.status !== 'cancelled' && b.qn != null && !b.promo && b.date <= date).sort((a, b) => qKey(a).localeCompare(qKey(b)));
+  const lastN = [...live].reverse().find(b => !b.urgent && !b.manual && main(b)), last = lastN ? main(lastN) : null;
+  const day = live.filter(b => b.date === date), on = b => b.trip !== 'paidcancel';
+  const nBusy = new Set(day.filter(b => !b.urgent && on(b)).flatMap(gIds)), uBusy = new Set(day.filter(b => b.urgent && on(b)).flatMap(gIds));
+  const i = last ? G.findIndex(g => g.id === last) : -1, urg = [], sb = [];
+  for (let k = 1; k <= G.length && sb.length < SB_N; k++) {
+    const g = G[(i + k + G.length) % G.length]; if (nBusy.has(g.id) || unavailOn(db, g.id, date)) continue;
+    if (urg.length < SB_SKIP) { urg.push(g.id); continue }
+    if (!uBusy.has(g.id)) sb.push(g.id);
+  }
+  return { last, lastDate: lastN?.date || null, urg, sb: day.length ? sb : [], n: day.filter(b => !b.urgent).length, u: day.filter(b => b.urgent).length };
 }
+export const standbyFor = (db, date) => dayQueue(db, date)?.sb || [];
 export function standbyMap(db, from, to) { const m = {}; [...new Set(db.bookings.filter(b => b.date >= from && b.date <= to && b.status !== 'cancelled' && b.qn != null).map(b => b.date))].forEach(d => { const x = standbyFor(db, d); if (x.length) m[d] = x }); return m }
 function autoAssign(db, b) {
   const g = streamNext(db, db.lastGuideId, b);
@@ -384,15 +396,14 @@ function assignOnPay(db, b) { b.qn = db.rotSeq++; rerunFrom(db, qKey(b)); return
 function rerunFrom(db, startKey) {
   const all = db.bookings.filter(b => b.status !== 'cancelled' && b.qn != null).sort((a, b) => qKey(a).localeCompare(qKey(b))), t = today();
   const lastG = b => [b.guide2Id, b.guideId].find(id => id && !gObj(db, id)?.reserve); // ไกด์หลักคนสุดท้ายของงาน (ไม่นับไกด์สำรอง)
-  const prev = [...all].reverse().find(b => qKey(b) < startKey && lastG(b) && !b.manual); let ptr = prev ? lastG(prev) : null;
-  const seg = all.filter(b => qKey(b) >= startKey), before = new Map(), keepM = new Map();
+  const prev = [...all].reverse().find(b => qKey(b) < startKey && lastG(b) && !b.manual && !b.urgent); let ptr = prev ? lastG(prev) : null;
+  const d0 = startKey.slice(0, 10), seg = all.filter(b => qKey(b) >= startKey || (b.urgent && b.date >= d0)), before = new Map(), keepM = new Map(); // งานเร่งด่วนของวันเดียวกันที่อยู่ก่อนจุดเริ่ม → จัดใหม่ด้วย (อิงไกด์คนสุดท้ายของคิวปกติวันนั้น) · คิวปกติก่อนจุดเริ่มไม่ถูกแตะ
   seg.forEach(b => { if (!isLocked(b) && b.date >= t) { before.set(b.id, gIds(b)); keepM.set(b.id, gIds(b).filter(id => (b.rlock || []).includes(id))); b.guideId = null; b.guide2Id = null } });
   const changes = [];
-  seg.forEach(b => {
-    if (!before.has(b.id)) { if (!b.manual && lastG(b)) ptr = lastG(b); return }
+  const place = (b, p) => { // จัดไกด์ให้งาน b ต่อจากไกด์ p ในคิววน → คืนไกด์คนสุดท้ายที่ใช้
     const n = needG(b), keep = (keepM.get(b.id) || []).filter(id => gObj(db, id) && !guideBlocked(db, id, b.date, b.time, b.id, b)), got = [];
     if (b.rlock) b.rlock = keep; // ไกด์สำรองที่รับงานแล้ว = ล็อกไว้ ไม่ถูกย้ายออก
-    for (let i = keep.length; i < n; i++) { const g = streamNext(db, ptr, b, [...got, ...keep]); if (!g) break; got.push(g.id); ptr = g.id }
+    for (let i = keep.length; i < n; i++) { const g = streamNext(db, p, b, [...got, ...keep]); if (!g) break; got.push(g.id); p = g.id }
     got.push(...keep);
     for (const g of preGuides(db, b.date)) { if (got.length >= n) break; if (!got.includes(g.id) && !guideBlocked(db, g.id, b.date, b.time, b.id, b)) got.push(g.id) } // สำรองที่เปิดล่วงหน้าวันนั้น (ต่อจากไกด์หลัก)
     b.guideId = got[0] || null; b.guide2Id = got[1] || null; b.trip = got.length ? 'assigned' : 'unassigned';
@@ -400,6 +411,16 @@ function rerunFrom(db, startKey) {
     if (rm.length || add.length || got.length < n) changes.push({ b, old, nw: got, short: got.length < n });
     rm.forEach(x => { const g = gObj(db, x); if (g) notifyGuide(db, g, b, 'cancel') });
     add.forEach(x => { const g = gObj(db, x); if (g) notifyGuide(db, g, b, 'new') });
+    return p;
+  };
+  seg.forEach(b => { // คิวปกติ (ไม่รวมงานเร่งด่วน)
+    if (b.urgent) return;
+    if (!before.has(b.id)) { if (!b.manual && lastG(b)) ptr = lastG(b); return }
+    ptr = place(b, ptr);
+  });
+  [...new Set(seg.filter(b => b.urgent).map(b => b.date))].forEach(d => { // คิวเร่งด่วน: ต่อจากไกด์คนสุดท้ายของคิวปกติ (วันนั้นหรือก่อนหน้า)
+    const ln = [...all].reverse().find(b => b.date <= d && !b.urgent && !b.manual && lastG(b)); let pu = ln ? lastG(ln) : null;
+    seg.filter(b => b.urgent && b.date === d).forEach(b => { if (!before.has(b.id)) { if (!b.manual && lastG(b)) pu = lastG(b); return } pu = place(b, pu) });
   });
   db.lastGuideId = ptr;
   const nm = L => L.length ? L.map(x => gName(db, x)).join(' + ') : '-';
@@ -608,7 +629,7 @@ export function adminState(db, actor) {
   }
   return {
     ...base, guides: db.guides, users: db.users.map(safeUser), unavail: db.unavail, bookings: db.bookings,
-    audit: db.audit, notifications: db.notifications, standby: standbyMap(db, addDays(today(), -14), addDays(today(), 120)), // คิวรอช่วยเหลือฉุกเฉิน {วันที่: [guideId,…]}
+    audit: db.audit, notifications: db.notifications, standby: standbyMap(db, addDays(today(), -14), addDays(today(), 120)), dayq: Object.fromEntries([0, 1].map(k => addDays(today(), k)).map(d => [d, dayQueue(db, d)])), // คิวเร่งด่วนวันนี้/พรุ่งนี้ // คิวรอช่วยเหลือฉุกเฉิน {วันที่: [guideId,…]}
     acct: can(actor, 'acctView') ? { ...(db.acct || { on: false }), preview: db.acct?.on ? null : openPreview(db) } : null, // สมุดบัญชี: ยอดกระเป๋า (รายการดึงแยกที่ /api/admin/ledger)
   };
 }
@@ -660,6 +681,7 @@ export const publicActions = {
       total: +s.groupFee + xTotal + entryTotal + vehicleTotal, split: { ...s.split, ...(gn > 1 ? { guide2: xFee } : {}) },
       status: 'pending', slip: null, paidConfirmedBy: null, paidConfirmedAt: null, guideId: null, trip: 'unassigned', startedAt: null, endedAt: null,
       nonce: nonce || null, payout: { paid: false }, createdAt: created, expiresAt: new Date(Date.parse(created) + (+s.payDeadlineMin || 30) * 60e3).toISOString(),
+      urgent: isUrgentAt(db, p.date, p.time, Date.parse(created)) || undefined, // จองล่วงหน้าต่ำกว่า urgentHours (12 ชม.) → คิวเร่งด่วน
     };
     const pr = av.promo ? promoOn(db, p.date) : null;
     if (pr) Object.assign(b, { // โปรโมชั่นเดินฟรี: ฟรีทั้งหมด ยืนยันทันที ไม่จับคู่ไกด์ (ไม่มี qn → ไม่เข้าคิวไกด์ · ไม่ลงสมุดบัญชี)
@@ -969,7 +991,7 @@ export const adminActions = {
     }
     let ch = [], oldNames = gNames(db, b);
     if (moved) {
-      const oldKey = qKey(b), oldIds = gIds(b); b.date = p.date; b.time = p.time;
+      const oldKey = qKey(b), oldIds = gIds(b); b.date = p.date; b.time = p.time; b.urgent = isUrgentAt(db, b.date, b.time) || undefined; // ย้ายมาเดินภายใน 12 ชม. = งานเร่งด่วน
       if (b.manual && oldIds.some(id => guideBlocked(db, id, b.date, b.time, b.id, b))) b.manual = false;
       ch = rerunFrom(db, [oldKey, qKey(b)].sort()[0]); const mine = ch.find(c => c.b === b);
       oldIds.filter(id => hasGuide(b, id) && !(mine && !mine.old.includes(id))).forEach(id => { const g = gObj(db, id); if (g) notifyGuide(db, g, b, 'new') }); // ไกด์เดิม → แจ้งวันใหม่
