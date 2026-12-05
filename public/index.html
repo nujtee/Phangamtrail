@@ -255,6 +255,9 @@ tr.lrv td{opacity:.55}tr.lrv .ldesc{text-decoration:line-through}.ldesc{min-widt
 .rcol .rb{width:72%;max-width:58px;background:#9fd1b1;border-radius:6px 6px 0 0;transition:height .3s}.rcol.cur .rb{background:#1d6b3a}.rcol:hover .rb{background:#2f8a52}
 .rcol .rl{height:38px;margin-bottom:-40px;padding-top:6px;font-size:12px;color:#55605a;text-align:center;line-height:1.15;white-space:nowrap}.rcol .rl small{display:block;font-size:10.5px;color:#8a938d}.rcol.cur .rl{color:#1d6b3a;font-weight:700}
 .rchart{margin-bottom:42px}
+.rchart.dense{gap:2px}.rchart.dense .rcol .rb{width:84%}.rchart.dense .rcol .rv{writing-mode:vertical-rl;transform:rotate(180deg);font-size:10px;margin-bottom:4px}.rchart.dense .rcol .rvf{display:none}.rchart.dense .rcol .rvk{display:inline}.rchart.dense .rcol .rv.z{visibility:hidden}.rchart.dense .rcol .rl{font-size:10.5px;white-space:nowrap}.rchart.dense .rcol .rl small{display:block}
+.rcrange{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;margin:2px 0 8px}.rcrange input{width:auto}.rcrange .tabs button{padding:5px 12px}.rcf{display:inline-flex;gap:6px;align-items:center}
+@media (max-width:820px){.rchart.dense .rcol .rl.lx{visibility:hidden}}
 @media (max-width:820px){.rcol .rvf{display:none}.rcol .rvk{display:inline}.rcol .rv{font-size:11px}.rchart{gap:3px}.rcol .rl{white-space:normal;font-size:10.5px}.rcol .rl small{display:none}}
 @media (max-width:480px){.rcol .rv{font-size:9.5px}.rcol .rl{font-size:10px}.rcol .rl small{display:none}}
 </style>
@@ -788,7 +791,11 @@ async function fillSlipQuota(){const el=document.getElementById('esq');if(!el)re
   if(slipQ.v&&Date.now()-slipQ.t<300e3)return show(slipQ.v);
   const r=await api('/api/admin/slipquota');if(r.ok){slipQ={t:Date.now(),v:r};show(r)}}
 /* ===== กราฟแท่งรายรับ (นับตามวันที่ลูกค้าชำระเงิน · 1 แท่ง = 1 สัปดาห์/เดือน/ปี) ===== */
-let rc={mode:'month',off:0};
+let rc={mode:'month',off:0,from:'',to:'',unit:''};
+const dN=(a,z)=>Math.round((Date.parse(z+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/864e5)+1,mShort=d=>new Date(d+'T00:00:00').toLocaleDateString('th-TH',{month:'short'});
+const RC_MAX=62,RCU=[['day','วัน'],['week','สัปดาห์'],['month','เดือน'],['year','ปี']];
+function rcUnits(a,z){const n=dN(a,z);return {day:n,week:Math.ceil((n+((new Date(a+'T00:00:00').getDay()+6)%7))/7),month:(+z.slice(0,4)-+a.slice(0,4))*12+(+z.slice(5,7))-(+a.slice(5,7))+1,year:+z.slice(0,4)-+a.slice(0,4)+1}}
+const rcAuto=(a,z)=>{const u=rcUnits(a,z);return u.day<=31?'day':u.week<=26?'week':u.month<=36?'month':'year'}; // กำหนดเอง: เลือกขนาดแท่งให้อัตโนมัติตามความยาวช่วง
 const payDay=b=>bkkYmd(b.partial?.[0]?.at||b.slipAt||b.paidConfirmedAt||b.createdAt); // วันที่ลูกค้าโอน (แนบสลิปครั้งแรก) · ไม่มีสลิป = วันที่ยืนยันรับเงิน
 const payNet=b=>b.status==='paid'?+b.total||0:b.refund?Math.max(0,(b.refund.base!=null?+b.refund.base:+b.total||0)-(+b.refund.amt||0)):0; // ชำระแล้ว = ยอดจอง · ยกเลิกแล้วคืนเงิน = ส่วนที่ไม่ได้คืน
 const bahtK=v=>v>=1e6?'฿'+(v/1e6).toFixed(v>=1e7?0:1).replace(/\.0$/,'')+'M':v>=1e4?'฿'+(v/1e3).toFixed(v>=1e5?0:1).replace(/\.0$/,'')+'k':baht(v);
@@ -796,13 +803,18 @@ function revChart(){const t=today(),P=DB.bookings.filter(b=>(b.status==='paid'||
   let B=[],title='',nav=true,canNext=rc.off<0;
   if(rc.mode==='week'){const cur=weekRange(t)[0],end=addDays(cur,rc.off*84);for(let i=11;i>=0;i--){const a=addDays(end,-7*i),z=addDays(a,6);B.push({a,z,lab:`${+a.slice(8)} ${new Date(a+'T00:00:00').toLocaleDateString('th-TH',{month:'short'})}`,sub:`–${+z.slice(8)}${z.slice(5,7)!==a.slice(5,7)?' '+new Date(z+'T00:00:00').toLocaleDateString('th-TH',{month:'short'}):''}`,cur:a===cur})}title=`${fmtDateS(B[0].a)} – ${fmtDateS(B[11].z)}`}
   else if(rc.mode==='month'){const y=+t.slice(0,4)+rc.off;for(let m=1;m<=12;m++){const[a,z]=monthRange(`${y}-${pad(m)}-01`);B.push({a,z,lab:new Date(y,m-1,1).toLocaleDateString('th-TH',{month:'short'}),cur:t>=a&&t<=z})}title=`ปี ${y+543}`}
+  else if(rc.mode==='custom'){nav=false;const a=rc.from,z=rc.to,u=rc.unit;let s=a; // กำหนดเอง: แท่งละ วัน/สัปดาห์/เดือน/ปี ตัดให้อยู่ในช่วง
+    while(s<=z&&B.length<400){let e=u==='day'?s:u==='week'?weekRange(s)[1]:u==='month'?monthRange(s)[1]:s.slice(0,4)+'-12-31';if(e>z)e=z;const i=B.length;
+      B.push({a:s,z:e,cur:t>=s&&t<=e,...(u==='day'?{lab:String(+s.slice(8)),sub:i===0||s.slice(8)==='01'?mShort(s):''}:u==='week'?{lab:`${+s.slice(8)} ${mShort(s)}`,sub:e!==s?`–${+e.slice(8)}${e.slice(5,7)!==s.slice(5,7)?' '+mShort(e):''}`:''}:u==='month'?{lab:mShort(s),sub:i===0||s.slice(5,7)==='01'?String(+s.slice(0,4)+543):''}:{lab:String(+s.slice(0,4)+543)})});s=addDays(e,1)}
+    title=`${fmtDateS(a)}${a.slice(0,4)!==z.slice(0,4)?' '+(+a.slice(0,4)+543):''} – ${fmtDateS(z)} ${+z.slice(0,4)+543}`}
   else{nav=false;const ys=P.map(x=>+x.d.slice(0,4)),y1=+t.slice(0,4),y0=Math.min(y1,...ys);for(let y=Math.max(y0,y1-9);y<=y1;y++)B.push({a:`${y}-01-01`,z:`${y}-12-31`,lab:String(y+543),cur:y===y1});title=B.length>1?`ปี ${B[0].lab} – ${B[B.length-1].lab}`:`ปี ${B[0].lab}`}
   B.forEach(x=>{const L=P.filter(p=>p.d>=x.a&&p.d<=x.z);x.v=L.reduce((s,p)=>s+p.v,0);x.n=L.length});
   const mx=Math.max(1,...B.map(x=>x.v)),tot=B.reduce((s,x)=>s+x.v,0),nG=B.reduce((s,x)=>s+x.n,0);
-  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px"><h3 style="margin:0">📊 กราฟรายรับ</h3><div class="tabs">${[['week','รายสัปดาห์'],['month','รายเดือน'],['year','รายปี']].map(([k,l])=>`<button data-act="rcmode" data-k="${k}" class="${rc.mode===k?'on':''}">${l}</button>`).join('')}</div></div>
+  return `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px"><h3 style="margin:0">📊 กราฟรายรับ</h3><div class="tabs">${[['week','รายสัปดาห์'],['month','รายเดือน'],['year','รายปี'],['custom','กำหนดเอง']].map(([k,l])=>`<button data-act="rcmode" data-k="${k}" class="${rc.mode===k?'on':''}">${l}</button>`).join('')}</div></div>
+   ${rc.mode==='custom'?(()=>{const U=rcUnits(rc.from,rc.to);return `<div class="rcrange"><span class="rcf"><label class="sm mut" style="margin:0">ตั้งแต่</label><input type="date" value="${rc.from}" max="${t}" data-chg="rcfrom"></span><span class="rcf"><label class="sm mut" style="margin:0">ถึง</label><input type="date" value="${rc.to}" max="${t}" data-chg="rcto"></span><span class="rcf"><span class="sm mut">แท่งละ</span><div class="tabs">${RCU.map(([k,l])=>`<button data-act="rcunit" data-k="${k}" class="${rc.unit===k?'on':''}" ${U[k]>RC_MAX?`disabled title="ช่วงยาวเกินไปสำหรับแท่งละ${l} (${U[k]} แท่ง · สูงสุด ${RC_MAX})"`:''}>${l}</button>`).join('')}</div></span></div>`})():''}
    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin:4px 0 2px">${nav?`<span class="row" style="gap:6px;align-items:center"><button class="btn ghost sm" data-act="rcnav" data-d="-1" aria-label="ก่อนหน้า">‹</button><b>${title}</b><button class="btn ghost sm" data-act="rcnav" data-d="1" ${canNext?'':'disabled'} aria-label="ถัดไป">›</button></span>`:`<b>${title}</b>`}<span class="sm">รวม <b style="color:var(--g);font-size:16px">${baht(tot)}</b> · ${nG} กลุ่ม</span></div>
-   <div class="rchart">${B.map(x=>`<div class="rcol${x.cur?' cur':''}" title="${esc(x.lab+(x.sub||''))} · ${baht(x.v)} · ${x.n} กลุ่ม"><div class="rv${x.v?'':' z'}"><span class="rvf">${x.v?baht(x.v):'0'}</span><span class="rvk">${x.v?bahtK(x.v):'0'}</span></div><div class="rb" style="height:${x.v?Math.max(2,Math.round(x.v/mx*86)):0}%"></div><div class="rl">${esc(x.lab)}${x.sub?`<small>${esc(x.sub)}</small>`:''}</div></div>`).join('')}</div>
-   <p class="sm mut" style="margin:8px 0 0">นับตามวันที่ลูกค้าชำระเงิน (วันที่แนบสลิป · ไม่มีสลิปใช้วันที่ยืนยันรับเงิน) · ยอดจองที่ชำระแล้ว หักส่วนที่คืนเงินให้ลูกค้า · ไม่รวมเดินฟรีและยอดที่ลูกค้าโอนเกิน · แท่งสีเข้ม = ${rc.mode==='week'?'สัปดาห์':rc.mode==='month'?'เดือน':'ปี'}ปัจจุบัน</p></div>`}
+   <div class="rchart${B.length>16?' dense':''}">${B.map((x,i)=>`<div class="rcol${x.cur?' cur':''}" data-act="rcbar" title="${esc(x.a===x.z?fmtDateS(x.a):`${fmtDateS(x.a)} – ${fmtDateS(x.z)}`)} · ${baht(x.v)} · ${x.n} กลุ่ม"><div class="rv${x.v?'':' z'}"><span class="rvf">${x.v?baht(x.v):'0'}</span><span class="rvk">${x.v?bahtK(x.v):'0'}</span></div><div class="rb" style="height:${x.v?Math.max(2,Math.round(x.v/mx*86)):0}%"></div><div class="rl${B.length>16&&i%(Math.ceil(B.length/16)*Math.ceil(Math.ceil(B.length/8)/Math.ceil(B.length/16)))?' lx':''}">${B.length>16&&i%Math.ceil(B.length/16)?'':`${esc(x.lab)}${x.sub?`<small>${esc(x.sub)}</small>`:''}`}</div></div>`).join('')}</div>
+   <p class="sm mut" style="margin:8px 0 0">นับตามวันที่ลูกค้าชำระเงิน (วันที่แนบสลิป · ไม่มีสลิปใช้วันที่ยืนยันรับเงิน) · ยอดจองที่ชำระแล้ว หักส่วนที่คืนเงินให้ลูกค้า · ไม่รวมเดินฟรีและยอดที่ลูกค้าโอนเกิน · แท่งสีเข้ม = ${rc.mode==='custom'?'ช่วงที่มีวันนี้':rc.mode==='week'?'สัปดาห์ปัจจุบัน':rc.mode==='month'?'เดือนปัจจุบัน':'ปีปัจจุบัน'}${B.length>16?' · แตะแท่งเพื่อดูยอด':''}</p></div>`}
 function pDashboard(){
   const t=today(),tm=addDays(t,1),wk=weekRange(t),mo=monthRange(t),L=live();
   const moB=L.filter(b=>inR(b.date,mo)),regMo=DB.bookings.filter(b=>inR(b.createdAt.slice(0,10),mo));
@@ -1897,7 +1909,9 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
   calnav:el=>{const d=+el.dataset.d;if(!d)calM=today().slice(0,7);else{const [y,m]=calM.split('-').map(Number),n=new Date(y,m-1+d,1);calM=`${n.getFullYear()}-${pad(n.getMonth()+1)}`}render()},
   calday:el=>{calSel=el.dataset.d;calR={preset:'custom',from:calSel,to:calSel};render()},
   upr:el=>{upR.p=el.dataset.k;if(upR.p==='custom'&&!upR.from){upR.from=today();upR.to=upMax()}render()},
-  rcmode:el=>{rc.mode=el.dataset.k;rc.off=0;render()},
+  rcmode:el=>{rc.mode=el.dataset.k;rc.off=0;if(rc.mode==='custom'&&!rc.from){const t=today();rc.from=monthRange(t)[0];rc.to=t;rc.unit=rcAuto(rc.from,rc.to)}render()},
+  rcunit:el=>{rc.unit=el.dataset.k;render()},
+  rcbar:el=>toast(el.title),
   rcnav:el=>{rc.off=Math.min(0,rc.off+(+el.dataset.d||0));render()},
   calp:el=>{calR.preset=el.dataset.k;calSel='';if(el.dataset.k==='custom'&&!calR.from){calR.from=monthRange(calM+'-01')[0];calR.to=monthRange(calM+'-01')[1]}render()},
   refundto:async()=>{const b=VB?.booking,v=(document.getElementById('refto')?.value||'').trim();if(!b)return;if(v.length<8)return toast('กรุณากรอกชื่อธนาคาร ชื่อบัญชี และเลขบัญชี (หรือเบอร์พร้อมเพย์)');
@@ -2200,7 +2214,7 @@ document.addEventListener('change',async e=>{
   if(el.dataset.chimg){const f=el.files[0];if(!f)return;const k2=el.dataset.chimg;const d=await shrinkTo(f,1000,.9);const u=d&&await uploadImg(d);if(!u)return;chImgDraft[k2]=u;document.getElementById('chprev_'+k2).innerHTML=`<img src="${u}" style="max-width:160px;border-radius:8px;border:1px solid var(--line)"> <span class="sm mut">ยังไม่บันทึก</span>`;return}
   if(!k)return;
   if(k==='bkstatus')bkF.status=el.value;else if(k==='bkfrom')bkF.from=el.value;else if(k==='bkto')bkF.to=el.value;else if(k==='bkq')bkF.q=el.value;else if(k==='bksort')bkF.sort=el.value;else if(k==='bkslip')bkF.slip=el.value;else if(k==='bkvq'){BKV.q=el.value.trim();BKV.n=200}else if(k==='bkvst'){BKV.st=el.value;BKV.n=200}
-  else if(k==='accfrom')acc.from=el.value;else if(k==='accto')acc.to=el.value;else if(k==='auf')auF=el.value;else if(k==='qdate')qDate=el.value||today();else if(k==='dfrom'){dashR.from=el.value}else if(k==='dto'){dashR.to=el.value}else if(k==='upfrom'){upR.from=el.value}else if(k==='upto'){upR.to=el.value}else if(k==='calfrom'){calR.from=el.value;if(calR.to<calR.from)calR.to=calR.from}else if(k==='calto')calR.to=el.value;
+  else if(k==='accfrom')acc.from=el.value;else if(k==='accto')acc.to=el.value;else if(k==='auf')auF=el.value;else if(k==='qdate')qDate=el.value||today();else if(k==='rcfrom'||k==='rcto'){const t=today();let v=el.value||(k==='rcfrom'?rc.from:rc.to);if(v>t)v=t;if(k==='rcfrom')rc.from=v;else rc.to=v;if(rc.from>rc.to){const x=rc.from;rc.from=rc.to;rc.to=x}if(rcUnits(rc.from,rc.to)[rc.unit]>RC_MAX)rc.unit=rcAuto(rc.from,rc.to)}else if(k==='dfrom'){dashR.from=el.value}else if(k==='dto'){dashR.to=el.value}else if(k==='upfrom'){upR.from=el.value}else if(k==='upto'){upR.to=el.value}else if(k==='calfrom'){calR.from=el.value;if(calR.to<calR.from)calR.to=calR.from}else if(k==='calto')calR.to=el.value;
   else if(k==='jrfrom')jr.from=el.value;else if(k==='jrto')jr.to=el.value;else if(k==='jrtype')jr.type=el.value;else if(k==='jrq')jr.q=el.value.trim();else if(k==='pkfrom')pk.from=el.value;else if(k==='pkto')pk.to=el.value;
   else if(k==='reassign'){call('reassign',{id:el.dataset.id,guideId:el.value,slot:+el.dataset.slot||1});return}
   render();
