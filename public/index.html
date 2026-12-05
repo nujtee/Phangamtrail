@@ -259,6 +259,7 @@ tr.lrv td{opacity:.55}tr.lrv .ldesc{text-decoration:line-through}.ldesc{min-widt
 .sbd{width:120px;flex:none;display:flex;flex-direction:column;line-height:1.3}.sbg{display:flex;gap:8px;flex-wrap:wrap;flex:1}.sbchip{display:inline-flex;align-items:center;gap:6px;border:1px solid #f0c9c4;background:#fff;border-radius:999px;padding:4px 12px 4px 4px}.sbchip .n{background:#c2410c;color:#fff;border-radius:50%;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
 @media(max-width:600px){.sbrow{flex-direction:column;align-items:flex-start;gap:6px}.sbd{width:auto;flex-direction:row;gap:8px;align-items:baseline}}
 .sbme{border-color:#f0a89f;background:#fdf2f1}
+.pendban{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;border-color:#f1d29a;background:#fdf7ea}
 .ugcard{border-color:#f1d29a}.sbrow.today.ug{background:#fdf7ea}.ugchip{border-color:#f1d29a}.ugchip .n{background:#b45309}
 .rchart.dense{gap:2px}.rchart.dense .rcol .rb{width:84%}.rchart.dense .rcol .rv{writing-mode:vertical-rl;transform:rotate(180deg);font-size:10px;margin-bottom:4px}.rchart.dense .rcol .rvf{display:none}.rchart.dense .rcol .rvk{display:inline}.rchart.dense .rcol .rv.z{visibility:hidden}.rchart.dense .rcol .rl{font-size:10.5px;white-space:nowrap}.rchart.dense .rcol .rl small{display:block}
 .rcrange{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;margin:2px 0 8px}.rcrange input{width:auto}.rcrange .tabs button{padding:5px 12px}.rcf{display:inline-flex;gap:6px;align-items:center}
@@ -507,6 +508,19 @@ let AV=null,avKey='',AVOLD=null,lastTap=null; /* ที่ว่างจาก�
 function holdView(fn,anchor){const a=anchor||(lastTap&&lastTap.el.isConnected&&Date.now()-lastTap.at<8000?lastTap.el:null);if(!a)return fn();
   const t=a.getBoundingClientRect().top;fn();const d=a.getBoundingClientRect().top-t;if(Math.abs(d)>1)window.scrollBy(0,d)}
 const bf={date:addDays(today(),1),time:null,pax:{ta:2,tc:0,fa:0,fc:0},vehicles:1,motos:0,name:'',phone:'',email:'',line:'',note:''};
+/* การจองที่ยังไม่เสร็จ (5 ธ.ค.): ข้อมูลผู้จอง + การจองที่รอโอน/แนบสลิป อยู่ครบ แม้กดย้อนกลับ/รีเฟรช/ปิดแล้วเปิดใหม่ — จนกว่าจะแนบสลิป (หรือการจองหมดเวลา) */
+const CUR_K='pg_cur',curGet=()=>{try{return JSON.parse(localStorage.getItem(CUR_K)||'null')}catch(e){return null}},curSet=v=>{try{v?localStorage.setItem(CUR_K,JSON.stringify(v)):localStorage.removeItem(CUR_K)}catch(e){}};
+const openPend=b=>!!b&&b.status==='pending'&&(!b.slip||!!b.part?.waiting); // ยังต้องโอน/แนบสลิป
+const bfSig=()=>JSON.stringify([bf.date,bf.time,bf.pax,bf.vehicles,bf.motos,bf.name.trim(),bf.phone.replace(/\D/g,''),bf.email.trim()]);
+const curSave=()=>{if(VB&&openPend(VB.booking))curSet({code:VB.booking.code,phone:VB.phone,bf:{...bf,pax:{...bf.pax}},at:Date.now()})};
+const curDone=()=>{curSet(null);Object.assign(bf,{time:null,name:'',phone:'',email:'',line:'',note:'',nonce:null,sig:null,acceptRules:false})}; // แนบสลิปแล้ว = จบกระบวนการ → ล้างฟอร์ม
+let curChecking=false;
+async function curInit(){const c=curGet();if(!c)return;if(Date.now()-(+c.at||0)>3*864e5){curSet(null);return}
+  if(c.bf&&!bf.name&&!bf.phone)Object.assign(bf,c.bf,{pax:{...bf.pax,...(c.bf.pax||{})}});curChecking=true;
+  const r=await post('/api/public/lookup',{code:c.code,phone:c.phone}).catch(()=>({ok:false}));curChecking=false;
+  if(r.ok&&!VB)VB={booking:r.booking,phone:c.phone}; // หน้าโอนเงินแสดงสถานะล่าสุด (รอโอน / แนบสลิปแล้ว / หมดเวลา)
+  if(!(r.ok&&openPend(r.booking))){curSet(null);bf.nonce=null;bf.sig=null;if(r.ok&&!isExp(r.booking)&&r.booking.status!=='cancelled')curDone()} // แนบสลิปแล้ว/ชำระแล้ว → ล้าง · หมดเวลา → เก็บข้อมูลไว้จองใหม่ได้
+  render()}
 let viewBookingId=null;
 function siteImg(src,alt=''){return `<img src="${src}" alt="${esc(alt)}" loading="lazy">`}
 function renderHome(){const S=PUB.site,s=PUB.settings,h=S.home,imgs=S.gallery.imgs.slice(-6).reverse();
@@ -534,10 +548,15 @@ function orgTree(parent){const kids=PUB.site.org.filter(o=>(o.parent||'')===pare
 function renderAbout(){const a=PUB.site.about;
   return `<div class="card"><h2>${esc(a.title)}</h2><p class="prose" style="margin:0">${esc(a.body)}</p></div>
   <div class="card"><h2>ผังผู้บริหาร</h2><div style="overflow-x:auto"><div class="org">${orgTree('')||'<div class="empty">ยังไม่มีข้อมูล</div>'}</div></div></div>`}
-function renderBook(){
+function renderPay(){
   if(VB)return renderPayment(VB.booking,true);
+  if(curChecking||curGet())return '<div class="card empty">กำลังโหลดการจอง…</div>';
+  return `<div class="card empty">ไม่มีการจองที่รอชำระเงิน<div style="margin-top:12px"><button class="btn" data-act="gobook">จองขึ้นผาแง่ม</button></div></div>`}
+function payBanner(){const b=VB&&openPend(VB.booking)?VB.booking:null;if(!b)return '';
+  return `<div class="card pendban"><div><b>⏳ คุณมีการจอง ${esc(b.code)} ที่ยังไม่ได้ชำระเงิน</b><div class="sm">${fmtDate(b.date)} เวลา ${b.time} น. · ${b.people} คน · ${baht(b.part?.waiting?b.part.remain:b.total)}${b.slip?'':` · เหลือเวลา <span data-countdown="${b.expiresAt}">--:--</span>`}</div><div class="sm mut">ข้อมูลผู้จองด้านล่างยังอยู่ครบ — กดปุ่มเพื่อกลับไปโอนเงินและแนบสลิป</div></div><button class="btn" data-act="gopay">ไปหน้าโอนเงิน / แนบสลิป →</button></div>`}
+function renderBook(){
   const s=PUB.settings;
-  return `<div class="hero"><h1>จองขึ้นผาแง่ม</h1><p>จองรอบเดินป่าพร้อมไกด์ท้องถิ่น · กลุ่มละไม่เกิน ${maxPpl()} คน · ออกเดินทาง ${s.slotStart}–${s.slotEnd} น.</p>
+  return `${payBanner()}<div class="hero"><h1>จองขึ้นผาแง่ม</h1><p>จองรอบเดินป่าพร้อมไกด์ท้องถิ่น · กลุ่มละไม่เกิน ${maxPpl()} คน · ออกเดินทาง ${s.slotStart}–${s.slotEnd} น.</p>
    <svg width="220" height="120" viewBox="0 0 220 120"><path d="M0 120 L60 40 L95 80 L140 15 L220 120Z" fill="#fff"/></svg></div>
   <form class="card" data-form="book" novalidate>
    <h2>1. เลือกวันและเวลา</h2>
@@ -619,8 +638,10 @@ function slotsHTML(){
 // กรอบเขียว = ว่าง · กรอบแดง ตัวหนังสือเทา = เต็ม (กดแล้วแจ้งให้เลือกเวลาอื่น) · เทา = เลยเวลา/ต้องจองล่วงหน้า
 const fullMsg=r=>/^เต็มวัน/.test(r||'')?'วันนี้รับผู้เดินป่าครบแล้ว กรุณาเลือกวันอื่น':/^เหลือ (\d+)/.test(r||'')?`วันนี้เหลือที่ว่าง ${r.match(/\d+/)[0]} คน — กรุณาลดจำนวนผู้เดินป่า หรือเลือกวันอื่น`:'เวลารอบนี้เต็ม กรุณาเลือกช่วงเวลาอื่น';
 function slotGrid(av,stale){
-  return `<div class="slots${stale?' stale':''}">${av.slots.map(x=>{const past=x.reason==='lead',dis=past||x.free<=0;if(dis&&!stale&&bf.time===x.t)bf.time=null;
-    const full=!past&&x.free<=0,cls=past?'':full?'full':'ok';
+  const mine=VB&&openPend(VB.booking)&&VB.booking.date===av.date?VB.booking.time:null; // รอบที่ตัวเองจองไว้ (รอชำระ) — ไม่แสดงเป็น "เต็ม"
+  return `<div class="slots${stale?' stale':''}">${av.slots.map(x=>{const own=x.t===mine,past=!own&&x.reason==='lead',dis=!own&&(past||x.free<=0);if(dis&&!stale&&bf.time===x.t)bf.time=null;
+    const full=!own&&!past&&x.free<=0,cls=past?'':full?'full':'ok';
+    if(own)return `<button type="button" class="slot ok ${bf.time===x.t?'on':''}" data-act="slot" data-t="${x.t}"><b>${x.t}</b><span>จองไว้แล้ว</span></button>`;
     return `<button type="button" class="slot ${cls} ${bf.time===x.t?'on':''}" data-act="slot" data-t="${x.t}" ${past?'disabled':''}${full?` aria-disabled="true" data-full="${esc(fullMsg(x.reason))}"`:''}><b>${x.t}</b><span>${past?(leadText()?'ต้องจองล่วงหน้า':'ปิดรับแล้ว'):full?esc(/^(เต็มวัน|เหลือ)/.test(x.reason||'')?x.reason:'เต็ม'):av.promo||+PUB.settings?.maxGroupsPerSlot===1?'ว่าง':'ว่าง '+x.free+' กลุ่ม'}</span></button>`}).join('')}</div>${stale?'':'<div id="slotmsg" class="slotmsg" role="alert" hidden></div>'}`;
 }
 async function loadAvail(key){const [date,people]=key.split('|');const r=await post('/api/public/availability',{date,people});if(avKey!==key)return;
@@ -1870,9 +1891,9 @@ function render(){{document.body.classList.toggle('mob',!!(DB&&me()&&['guide','g
   const h=location.hash.slice(1)||'home',app=document.getElementById('app');
   if(!booted||!PUB){app.innerHTML='<div class="empty">กำลังโหลด…</div>';return}
   if(h.startsWith('admin')&&DB===null&&AUTH.checking){app.innerHTML='<div class="empty">กำลังโหลด…</div>';return}
-  const sec=h.startsWith('admin')?'admin':['check','book','gallery','stay','about'].includes(h)?h:'home';
-  document.querySelectorAll('#topnav a').forEach(a=>a.classList.toggle('on',a.dataset.nav===sec));
-  app.innerHTML=sec==='admin'?renderAdmin(h.split('-')[1]):({check:renderCheck,book:renderBook,gallery:renderGallery,stay:renderStay,about:renderAbout,home:renderHome})[sec]();
+  const sec=h.startsWith('admin')?'admin':['check','book','pay','gallery','stay','about'].includes(h)?h:'home';
+  document.querySelectorAll('#topnav a').forEach(a=>a.classList.toggle('on',a.dataset.nav===(sec==='pay'?'book':sec)));
+  app.innerHTML=sec==='admin'?renderAdmin(h.split('-')[1]):({check:renderCheck,book:renderBook,pay:renderPay,gallery:renderGallery,stay:renderStay,about:renderAbout,home:renderHome})[sec]();
   if(sec!==lastSec){const first=lastSec===null;lastSec=sec;if(!first&&sec!=='admin'){ // เปลี่ยนหน้า → เริ่มบนสุด (เดิมค้างตำแหน่งเลื่อนของหน้าก่อน) · กดบ้านพักจากหน้าแรก → ไปที่การ์ดนั้น
     const el=sec==='stay'&&stayGo&&document.getElementById('st-'+stayGo),i=el?[...document.querySelectorAll('.card.stay')].indexOf(el):-1;
     scrollTo(0,i>0?Math.max(0,el.getBoundingClientRect().top+scrollY-(document.querySelector('.topbar')?.offsetHeight||0)-12):0)}
@@ -2000,13 +2021,14 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
       const qr=slipDraft.scan?await slipDraft.scan:await slipQR(f).catch(()=>'');if(!parseSlipQr(qr)&&slipBlock(qr)){setSlipBox();toast('รูปนี้ไม่ใช่สลิปโอนเงิน — กรุณาเลือกรูปสลิปใหม่');return}
       const blob=await (await fetch(data)).blob(),fd=new FormData();fd.append('file',new File([blob],'slip.jpg',{type:'image/jpeg'}));fd.append('qr',qr||'');fd.append('code',VB.booking.code);fd.append('phone',VB.phone);fd.append('channel',payCh);
       const r=await api('/api/public/slip-upload',{method:'POST',body:fd});if(!r.ok){toast(r.error||'อัปโหลดไม่สำเร็จ');if(r.expired){slipDraft=null;refreshVB()}else if(r.rej&&slipDraft){slipDraft.err=r.error;setSlipBox()}return}
-      VB.booking=r.booking;VB.reslip=false;if(checkResult)checkResult.booking=r.booking;toast(r.partial?`ยอดเงินที่โอนไม่ตรง กรุณาโอนให้ครบจำนวน — โอนเพิ่มอีก ${baht(r.partial.remain)}`:r.verified?(r.over?`ตรวจสลิปผ่าน — จองสำเร็จ (โอนเกิน ${baht(r.over)} เจ้าหน้าที่จะคืนให้)`:'ตรวจสลิปผ่าน — จองสำเร็จ'):r.issues?.length?'ส่งสลิปแล้ว — ระบบตรวจอัตโนมัติไม่ผ่าน รอเจ้าหน้าที่ตรวจสอบ':'ส่งสลิปแล้ว — รอเจ้าหน้าที่ตรวจสอบ');URL.revokeObjectURL(slipDraft.url);slipDraft=null;render();scrollTo(0,0)}finally{busy=false}},
+      VB.booking=r.booking;VB.reslip=false;if(checkResult)checkResult.booking=r.booking;if(!openPend(r.booking))curDone();else curSave();toast(r.partial?`ยอดเงินที่โอนไม่ตรง กรุณาโอนให้ครบจำนวน — โอนเพิ่มอีก ${baht(r.partial.remain)}`:r.verified?(r.over?`ตรวจสลิปผ่าน — จองสำเร็จ (โอนเกิน ${baht(r.over)} เจ้าหน้าที่จะคืนให้)`:'ตรวจสลิปผ่าน — จองสำเร็จ'):r.issues?.length?'ส่งสลิปแล้ว — ระบบตรวจอัตโนมัติไม่ผ่าน รอเจ้าหน้าที่ตรวจสอบ':'ส่งสลิปแล้ว — รอเจ้าหน้าที่ตรวจสอบ');URL.revokeObjectURL(slipDraft.url);slipDraft=null;render();scrollTo(0,0)}finally{busy=false}},
   reslip:()=>{if(VB){VB.reslip=true;render()}},
   refreshbk:async()=>{if(!VB)return toast('กด “ค้นหา” อีกครั้งเพื่ออัปเดตสถานะ');await refreshVB();toast('อัปเดตสถานะแล้ว')},
   slipchange:()=>{if(slipDraft)URL.revokeObjectURL(slipDraft.url);slipDraft=null;setSlipBox();const i=document.querySelector('[data-slip]');if(i)i.click()},
   savebk:async()=>{const b=VB?.booking||checkResult?.booking;if(!b)return;try{await saveBookingImage(b)}catch(e){toast('บันทึกไม่สำเร็จ')}},
-  newbook:()=>{slipDraft=null;VB=null;avKey='';render();scrollTo(0,0)},
-  gobook:()=>{slipDraft=null;VB=null;checkResult=null;avKey='';if(location.hash!=='#book')location.hash='book';else render();scrollTo(0,0)},
+  newbook:()=>{slipDraft=null;if(!(VB&&openPend(VB.booking)))VB=null;avKey='';if(location.hash!=='#book')location.hash='book';else{render();scrollTo(0,0)}},
+  gobook:()=>{slipDraft=null;if(VB&&!openPend(VB.booking)){if(isExp(VB.booking)||VB.booking.status==='cancelled'){curSet(null);bf.nonce=null;bf.sig=null}VB=null}checkResult=null;avKey='';if(location.hash!=='#book')location.hash='book';else render();scrollTo(0,0)},
+  gopay:()=>{if(location.hash!=='#pay')location.hash='pay';else render()},
   copy:el=>{navigator.clipboard?.writeText(el.dataset.v).then(()=>toast('คัดลอกแล้ว'),()=>toast('คัดลอกไม่ได้ — กรุณาคัดลอกเอง'))},
   mcancel:()=>{const m=document.getElementById('modal');m._res&&m._res(false);m._res=null;closeModal()},
   mres:el=>{const m=document.getElementById('modal');const r=m._res;m._res=null;closeModal();r&&r(el.dataset.v||'')},
@@ -2159,7 +2181,7 @@ MD.addEventListener('mousedown',e=>{mdownBg=e.target===MD});MD.addEventListener(
 MD.addEventListener('click',e=>{if(e.target===MD&&mdownBg&&!MD.querySelector('form'))ACT.mcancel();mdownBg=false});
 document.addEventListener('change',e=>{if(e.target.id==='acceptRules')bf.acceptRules=e.target.checked});
 document.addEventListener('input',e=>{const k=e.target.dataset.bf;if(!k)return;bf[k]=e.target.value;if(k==='date'){bf.time=null;document.getElementById('slots').innerHTML=slotsHTML();updPromoUI()}});
-async function refreshVB(){if(!VB)return;const r=await post('/api/public/lookup',{code:VB.booking.code,phone:VB.phone});if(r.ok){VB.booking=r.booking;if(checkResult)checkResult.booking=r.booking;render()}}
+async function refreshVB(){if(!VB)return;const r=await post('/api/public/lookup',{code:VB.booking.code,phone:VB.phone});if(r.ok){VB.booking=r.booking;if(curGet()?.code===r.booking.code&&!openPend(r.booking)){if(isExp(r.booking)||r.booking.status==='cancelled'){curSet(null);bf.nonce=null;bf.sig=null}else curDone()}if(checkResult)checkResult.booking=r.booking;render()}}
 let busy=false;
 let slipDraft=null; // {code,file,url}
 function slipBoxHTML(b){const d=slipDraft&&slipDraft.code===b.code?slipDraft:null;
@@ -2265,12 +2287,14 @@ document.addEventListener('submit',async e=>{
     if(!bf.time)return toast('กรุณาเลือกเวลาออกเดินทาง');if(!bf.name)return toast('กรุณากรอกชื่อ-นามสกุล');
     const phone=bf.phone.replace(/\D/g,'');if(!/^0\d{8,9}$/.test(phone)&&!/^\d{8,15}$/.test(phone))return toast('กรุณากรอกเบอร์โทรให้ถูกต้อง');if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test((bf.email||'').trim()))return toast('กรุณากรอกอีเมลให้ถูกต้อง');
     if((PUB.settings.rules||'').trim()&&!bf.acceptRules)return toast('กรุณาอ่านและติ๊กยอมรับกฎระเบียบก่อนจอง');
+    if(bf.nonce&&bf.sig&&bf.sig!==bfSig())bf.nonce=null; // แก้ข้อมูลหลังจองแล้ว → เป็นคำขอใหม่ (ข้อมูลเดิมไม่เปลี่ยน = ได้การจองเดิมกลับมา)
     if(!bf.nonce)bf.nonce=(crypto.randomUUID?crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2)).replace(/-/g,'');
     let r=await post('/api/public/createBooking',{...bf,pax:{...bf.pax},phone});
-    if(!r.ok&&r.dup){const c=await dupBox(r);if(c==='view'){const q=await post('/api/public/lookup',{code:r.dup.code,phone});if(q.ok){VB={booking:q.booking,phone};payCh=null;render();scrollTo(0,0)}else toast(q.error||'เปิดการจองเดิมไม่ได้');return}
+    if(!r.ok&&r.dup){const c=await dupBox(r);if(c==='view'){const q=await post('/api/public/lookup',{code:r.dup.code,phone});if(q.ok){VB={booking:q.booking,phone};payCh=null;curSave();location.hash='pay'}else toast(q.error||'เปิดการจองเดิมไม่ได้');return}
       if(c==='check'){location.hash='check';return}if(c!=='more')return;r=await post('/api/public/createBooking',{...bf,pax:{...bf.pax},phone,allowDup:true})}
     if(!r.ok){toast(r.error||'จองไม่สำเร็จ');avKey='';document.getElementById('slots').innerHTML=slotsHTML();return}
-    VB={booking:r.booking,phone};payCh=null;Object.assign(bf,{time:null,name:'',phone:'',email:'',line:'',note:'',nonce:null});avKey='';render();scrollTo(0,0);return}
+    VB={booking:r.booking,phone};payCh=null;bf.sig=bfSig();curSave();avKey=''; // ไม่ล้างข้อมูลผู้จองจนกว่าจะแนบสลิป
+    if(location.hash!=='#pay')location.hash='pay';else{render();scrollTo(0,0)}return}
   if(kind==='check'){const phone=fd.phone.replace(/\D/g,'');const r=await post('/api/public/lookup',{code:fd.code,phone});payCh=null;
     if(!r.ok){checkResult=null;toast(r.error||'ไม่พบการจอง');render();return}checkResult={booking:r.booking,phone};VB={booking:r.booking,phone};render();return}
   if(kind==='login'){const r=await post('/api/auth/login',{username:fd.username.trim(),password:fd.password});if(!r.ok)return toast(r.error||'เข้าสู่ระบบไม่สำเร็จ');
@@ -2336,7 +2360,8 @@ window.addEventListener('hashchange',async()=>{const h=location.hash.slice(1);if
   const authP=Promise.all([api('/api/auth/me'),api('/api/auth/status')]);
   let okPub=false;for(let i=0;i<3&&!okPub;i++){if(i)await new Promise(r=>setTimeout(r,1500*i));okPub=await loadPub()}
   if(!okPub){document.getElementById('app').innerHTML='<div class="card empty">เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่อีกครั้ง<div class="sm mut" style="margin-top:6px">'+esc(PUBERR)+'</div><div style="margin-top:10px"><button class="btn" onclick="location.reload()">ลองใหม่</button></div></div>';return}
-  booted=true;bf.date=addDays(PUB.today,1);
+  try{history.scrollRestoration='manual'}catch(e){} // กดย้อนกลับ → หน้าเว็บลูกค้าเริ่มบนสุดเสมอ (เห็นแถบการจองที่รอชำระ)
+  booted=true;bf.date=addDays(PUB.today,1);curInit();
   if(!location.hash.startsWith('#admin'))render();
   const [m,st]=await authP;AUTH.hasUsers=st.hasUsers!==false;
   if(m.me)await loadAdmin();
