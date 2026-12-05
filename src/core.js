@@ -360,6 +360,19 @@ function streamNext(db, ptr, b, skip) {
   for (let k = 0; k < G.length; k++) { const g = G[(st + k) % G.length]; if (!sk.includes(g.id) && (!b || !guideBlocked(db, g.id, b.date, b.time, b.id, b))) return g }
   return null;
 }
+/* ===== คิวรอช่วยเหลือฉุกเฉิน (5 ธ.ค.): ต่อจากไกด์หลักคนสุดท้ายที่ได้เดินวันนั้นในคิววน เว้น SB_SKIP คนถัดไป แล้ว SB_N คนต่อมาเป็นเวร
+   เช่น วันนี้ไกด์ 1–4 ได้เดิน → เว้น 5, 6 → เวร 7, 8 · ข้ามคนที่ไม่ว่างวันนั้น/มีงานเดินวันนั้น · คำนวณใหม่ทุกครั้ง (มีกลุ่มเพิ่ม/ไกด์ไม่ว่าง → เวรขยับตาม) ===== */
+export const SB_N = 2, SB_SKIP = 2;
+export function standbyFor(db, date) {
+  const G = activeGuides(db); if (!G.length) return [];
+  const day = db.bookings.filter(b => b.date === date && b.status !== 'cancelled' && b.qn != null && !b.promo).sort((a, b) => qKey(a).localeCompare(qKey(b)));
+  const main = b => [b.guide2Id, b.guideId].find(id => id && G.some(g => g.id === id)), withG = day.filter(main); if (!withG.length) return [];
+  const busy = new Set(day.filter(b => b.trip !== 'paidcancel').flatMap(gIds)), last = [...withG].reverse().find(b => !b.manual) || withG[withG.length - 1];
+  const i = G.findIndex(g => g.id === main(last)), out = []; let sk = 0;
+  for (let k = 1; k < G.length && out.length < SB_N; k++) { const g = G[(i + k) % G.length]; if (busy.has(g.id) || unavailOn(db, g.id, date)) continue; if (sk < SB_SKIP) { sk++; continue } out.push(g.id) }
+  return out;
+}
+export function standbyMap(db, from, to) { const m = {}; [...new Set(db.bookings.filter(b => b.date >= from && b.date <= to && b.status !== 'cancelled' && b.qn != null).map(b => b.date))].forEach(d => { const x = standbyFor(db, d); if (x.length) m[d] = x }); return m }
 function autoAssign(db, b) {
   const g = streamNext(db, db.lastGuideId, b);
   if (g) { b.guideId = g.id; b.trip = 'assigned'; db.lastGuideId = g.id; notifyGuide(db, g, b, 'new'); return g }
@@ -579,6 +592,7 @@ export function adminState(db, actor) {
       coGuides: [...new Set(db.bookings.filter(b => hasGuide(b, actor.guideId) && b.status !== 'cancelled').flatMap(gIds))].filter(id => id !== actor.guideId)
         .map(id => gObj(db, id)).filter(Boolean).map(g => ({ id: g.id, firstName: g.firstName, lastName: g.lastName, phone: g.phone || '' })), // ไกด์ร่วมงาน (กลุ่มใหญ่ 2 ไกด์)
       unavail: db.unavail.filter(u => u.guideId === actor.guideId),
+      standby: Object.entries(standbyMap(db, today(), addDays(today(), 120))).filter(([, ids]) => ids.includes(actor.guideId)).map(([date, ids]) => ({ date, with: ids.filter(id => id !== actor.guideId).map(id => gObj(db, id)).filter(Boolean).map(g => ({ name: `${g.firstName} ${g.lastName}`, phone: g.phone || '' })) })), // เวรรอช่วยเหลือฉุกเฉินของฉัน
       bookings: db.bookings.filter(b => hasGuide(b, actor.guideId) && b.status !== 'cancelled'), audit: [],
       reqs: db.bookings.filter(b => pendReq(b).some(r => r.gid === actor.guideId)).map(b => { const r = pendReq(b).find(x => x.gid === actor.guideId); return { id: b.id, code: b.code, date: b.date, time: b.time, people: b.people, two: needG(b) > 1, fee: slotFee(b), exp: r.exp, at: r.at } }), // คำขอเปิดใช้ไกด์สำรองที่รอตอบ
       notifications: db.notifications.filter(n => n.guideId === actor.guideId && n.channel === 'push').slice(0, 100).map(n => ({ id: n.id, at: n.at, title: n.title, body: n.body, message: n.message, kind: n.kind || '', from: n.fromName || '', url: n.url || '' })),
@@ -594,7 +608,7 @@ export function adminState(db, actor) {
   }
   return {
     ...base, guides: db.guides, users: db.users.map(safeUser), unavail: db.unavail, bookings: db.bookings,
-    audit: db.audit, notifications: db.notifications,
+    audit: db.audit, notifications: db.notifications, standby: standbyMap(db, addDays(today(), -14), addDays(today(), 120)), // คิวรอช่วยเหลือฉุกเฉิน {วันที่: [guideId,…]}
     acct: can(actor, 'acctView') ? { ...(db.acct || { on: false }), preview: db.acct?.on ? null : openPreview(db) } : null, // สมุดบัญชี: ยอดกระเป๋า (รายการดึงแยกที่ /api/admin/ledger)
   };
 }

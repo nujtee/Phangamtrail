@@ -255,6 +255,10 @@ tr.lrv td{opacity:.55}tr.lrv .ldesc{text-decoration:line-through}.ldesc{min-widt
 .rcol .rb{width:72%;max-width:58px;background:#9fd1b1;border-radius:6px 6px 0 0;transition:height .3s}.rcol.cur .rb{background:#1d6b3a}.rcol:hover .rb{background:#2f8a52}
 .rcol .rl{height:38px;margin-bottom:-40px;padding-top:6px;font-size:12px;color:#55605a;text-align:center;line-height:1.15;white-space:nowrap}.rcol .rl small{display:block;font-size:10.5px;color:#8a938d}.rcol.cur .rl{color:#1d6b3a;font-weight:700}
 .rchart{margin-bottom:42px}
+.sbcard{border-color:#f3c7c1}.sbrow{display:flex;gap:12px;align-items:center;padding:8px 0;border-top:1px solid #f1f1ee}.sbrow:first-of-type{border-top:0}.sbrow.today{background:#fdf2f1;margin:0 -12px;padding:8px 12px;border-radius:10px}
+.sbd{width:120px;flex:none;display:flex;flex-direction:column;line-height:1.3}.sbg{display:flex;gap:8px;flex-wrap:wrap;flex:1}.sbchip{display:inline-flex;align-items:center;gap:6px;border:1px solid #f0c9c4;background:#fff;border-radius:999px;padding:4px 12px 4px 4px}.sbchip .n{background:#c2410c;color:#fff;border-radius:50%;width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
+@media(max-width:600px){.sbrow{flex-direction:column;align-items:flex-start;gap:6px}.sbd{width:auto;flex-direction:row;gap:8px;align-items:baseline}}
+.sbme{border-color:#f0a89f;background:#fdf2f1}
 .rchart.dense{gap:2px}.rchart.dense .rcol .rb{width:84%}.rchart.dense .rcol .rv{writing-mode:vertical-rl;transform:rotate(180deg);font-size:10px;margin-bottom:4px}.rchart.dense .rcol .rvf{display:none}.rchart.dense .rcol .rvk{display:inline}.rchart.dense .rcol .rv.z{visibility:hidden}.rchart.dense .rcol .rl{font-size:10.5px;white-space:nowrap}.rchart.dense .rcol .rl small{display:block}
 .rcrange{display:flex;gap:8px 14px;align-items:center;flex-wrap:wrap;margin:2px 0 8px}.rcrange input{width:auto}.rcrange .tabs button{padding:5px 12px}.rcf{display:inline-flex;gap:6px;align-items:center}
 @media (max-width:820px){.rchart.dense .rcol .rl.lx{visibility:hidden}}
@@ -400,6 +404,16 @@ const isLocked=b=>b.trip==='started'||isDone(b)||b.manual;
 function streamNext(db,ptr,b){const G=activeGuides(db);if(!G.length)return null;const i=G.findIndex(g=>g.id===ptr),st=i>=0?i+1:0;
   for(let k=0;k<G.length;k++){const g=G[(st+k)%G.length];if(!b||!guideBlocked(db,g.id,b.date,b.time,b.id,b))return g}return null}
 const nextQueueGuide=db=>streamNext(db,db.lastGuideId,null);
+/* คิวรอช่วยเหลือฉุกเฉิน (คำนวณที่เซิร์ฟเวอร์ → DB.standby {วันที่:[guideId]}) */
+const sbOn=(d,gid)=>(DB.standby?.[d]||[]).includes(gid);
+const telA=ph=>ph?`<a href="tel:${esc(String(ph).replace(/[^\d+]/g,''))}">${esc(ph)}</a>`:'';
+function standbyCard(){const t=today(),D=[...Array(7)].map((_,i)=>addDays(t,i));
+  const row=d=>{const ids=DB.standby?.[d]||[],n=dayBookings(DB,d).filter(b=>b.qn!=null&&!b.promo).length;
+    return `<div class="sbrow${d===t?' today':''}"><div class="sbd"><b>${d===t?'วันนี้':fmtDateS(d)}</b><span class="sm mut">${d===t?fmtDateS(d)+' · ':''}${n?`${n} กลุ่ม`:'ไม่มีกลุ่มเดิน'}</span></div>
+     <div class="sbg">${ids.length?ids.map(id=>{const g=gObj(DB,id)||{};return `<span class="sbchip"><span class="n">${g.priority||'-'}</span><b>${esc(g.firstName||'-')} ${esc(g.lastName||'')}</b>${g.phone?` <span class="sm">${telA(g.phone)}</span>`:''}</span>`}).join(''):`<span class="sm mut">${n?'ไกด์ไม่พอจัดเวร':'—'}</span>`}</div></div>`};
+  return `<div class="card sbcard"><div class="hd" style="margin-bottom:6px"><h3 style="margin:0">🚑 คิวรอช่วยเหลือฉุกเฉิน</h3><span class="badge b-red">วันละ 2 คน</span></div>
+   ${D.map(row).join('')}
+   <p class="mut sm" style="margin:8px 0 0">ต่อจากไกด์คนสุดท้ายที่ได้เดินของวันนั้นในคิววน <b>เว้น 2 คนถัดไป</b> แล้ว <b>2 คนต่อมาเป็นเวร</b> (เช่น วันนี้ไกด์ 1–4 ได้เดิน → เว้น 5, 6 → เวร 7, 8) · ข้ามคนที่แจ้งไม่ว่างหรือมีงานเดินวันนั้น · เวรขยับตามเมื่อมีกลุ่มเพิ่มหรือไกด์แจ้งไม่ว่าง · ไกด์เห็นวันเวรของตัวเองในแอป</p></div>`}
 function slotList(){const s=(DB||PUB).settings,o=[];for(let m=toMin(s.slotStart);m<=toMin(s.slotEnd);m+=Math.max(5,+s.slotStep||15))o.push(fromMin(m));return o}
 const partSumC=b=>(b.partial||[]).reduce((a,x)=>a+(+x.amt||0),0),partIn=b=>!!b.partial?.length&&b.slip===b.partial[b.partial.length-1].url,partWait=b=>b.status==='pending'&&(!!b.part?.waiting||partIn(b));
 const byId=id=>DB.bookings.find(b=>b.id===id);
@@ -704,16 +718,22 @@ function pToday(){const u=me(),t=today(),tm=addDays(t,1);
     const resCard=g.reserve?`<div class="card"><div class="hd" style="margin:0 0 6px"><h3 style="margin:0">สถานะไกด์สำรองของฉัน</h3>${badge([g.active?`ลำดับ S${g.rOrder||'-'}`:'ปิดใช้งาน',g.active?'b-warn':'b-gray'])}</div>
       <p class="sm mut" style="margin:0 0 8px">ไม่อยู่ในคิววนปกติ จะได้รับคำขอเฉพาะเมื่อไกด์หลักไม่พอ${pre.length?` · <b style="color:var(--g)">เปิดใช้ล่วงหน้า: ${pre.map(fmtDateS).join(', ')}</b>`:''}${un.length?` · ไม่สะดวก: ${un.map(fmtDateS).join(', ')}`:''}</p>
       <button class="btn ghost" data-act="myunav">แจ้งวันที่ไม่สะดวก</button></div>`:'';
+    const SB=(DB.standby||[]).filter(x=>x.date>=t).sort((a,b)=>a.date.localeCompare(b.date)),sbT=SB.find(x=>x.date===t),sbN=SB.filter(x=>x.date!==t);
+    const sbWith=x=>x.with?.length?`เวรคู่: ${x.with.map(w=>`<b>${esc(w.name)}</b>${w.phone?` (${telA(w.phone)})`:''}`).join(', ')}`:'';
+    const sbToday=sbT?`<div class="card sbme"><h3 style="margin:0 0 4px">🚑 วันนี้คุณมีเวรรอช่วยเหลือฉุกเฉิน</h3><p class="sm" style="margin:0">เตรียมพร้อม เปิดโทรศัพท์ไว้ตลอดวัน และอยู่ในที่ที่ติดต่อได้ ${sbWith(sbT)?'· '+sbWith(sbT):''}</p></div>`:'';
+    const sbList=`<div class="card"><h3 style="margin:0 0 6px">🚑 วันเวรรอช่วยเหลือฉุกเฉินของฉัน</h3>${sbN.length?sbN.slice(0,10).map(x=>`<div class="sm" style="padding:4px 0;border-top:1px solid #f1f1ee"><b>${fmtDate(x.date)}</b>${sbWith(x)?`<div class="mut">${sbWith(x)}</div>`:''}</div>`).join(''):'<p class="sm mut" style="margin:0">ยังไม่มีวันเวรที่จะมาถึง</p>'}
+      <p class="sm mut" style="margin:6px 0 0">จัดอัตโนมัติจากคิววน (วันละ 2 คน) · อาจเปลี่ยนได้เมื่อมีกลุ่มจองเพิ่มหรือไกด์แจ้งไม่ว่าง</p></div>`;
     return `<div class="hd"><h2>สวัสดี ${esc(g.firstName)} 👋</h2><span class="sm mut">${fmtDate(t)}</span></div>${pushNudge()}
-     ${RQ.map(reqCard).join('')}
+     ${RQ.map(reqCard).join('')}${g.reserve?'':sbToday}
      <h3 style="margin:6px 0">งานวันนี้</h3>${T.map(b=>jobCard(b,true)).join('')||'<div class="card empty">วันนี้ไม่มีงาน 🌿</div>'}
      <h3 style="margin:14px 0 6px">งานถัดไป</h3>${N.slice(0,3).map(b=>jobCard(b,true)).join('')||'<div class="card empty">ยังไม่มีงานที่จะมาถึง</div>'}
-     ${resCard}`}
+     ${g.reserve?'':sbList}${resCard}`}
   const L=DB.bookings.filter(b=>b.status==='paid'&&(b.date===t||b.date===tm)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),T=L.filter(b=>b.date===t);
   const c=f=>T.filter(f).length,noG=L.filter(b=>missingG(b)&&!isDone(b));
   return `<div class="hd"><h2>ภาพรวมงานวันนี้</h2><span class="sm mut">${fmtDate(t)}</span></div>${pushNudge()}
    <div class="ovr"><div><b>${T.length}</b><span class="sm">กลุ่มวันนี้</span></div><div><b>${c(b=>b.trip==='assigned')}</b><span class="sm">รอเริ่ม</span></div><div><b style="color:#d97706">${c(b=>b.trip==='started')}</b><span class="sm">กำลังเดิน</span></div><div><b style="color:#6b7280">${c(b=>isDone(b))}</b><span class="sm">จบแล้ว</span></div></div>
    ${noG.length?`<div class="card" style="border-color:var(--red);background:#fdf0ef"><b style="color:var(--red)">⚠️ มีงานที่ยังไม่มีไกด์ ${noG.length} งาน</b><div class="sm">${noG.map(b=>`${b.code} · ${fmtDateS(b.date)} ${b.time}${gIds(b).length?' (ขาด '+missingG(b)+' คน)':''}`).join(' · ')} — ไปที่ “ไกด์” เพื่อมอบหมาย</div></div>`:''}
+   ${(DB.standby?.[t]||[]).length?`<div class="card sbme"><b>🚑 เวรรอช่วยเหลือฉุกเฉินวันนี้</b><div class="sm" style="margin-top:4px">${DB.standby[t].map(id=>{const g=gObj(DB,id)||{};return `<b>${esc(g.firstName||'-')} ${esc(g.lastName||'')}</b>${g.phone?` (${telA(g.phone)})`:''}`}).join(' · ')}</div></div>`:''}
    <h3 style="margin:6px 0">วันนี้</h3>${T.map(b=>jobCard(b,false)).join('')||'<div class="card empty">วันนี้ไม่มีกลุ่มเดินป่า</div>'}
    <h3 style="margin:14px 0 6px">พรุ่งนี้</h3>${L.filter(b=>b.date===tm).map(b=>jobCard(b,false)).join('')||'<div class="card empty">พรุ่งนี้ยังไม่มีกลุ่ม</div>'}`}
 function pEarn(){const u=me(),g=gObj(DB,u.guideId);if(!g)return `<div class="card">บัญชีนี้ยังไม่ได้ผูกกับข้อมูลไกด์</div>`;
@@ -958,9 +978,10 @@ function pGuides(){
   <div class="card"><h3>คิววนของไกด์</h3>
    <div class="queue">${ag.map(g=>{const nx=nextQueueGuide(DB);return `<div class="qitem ${nx&&nx.id===g.id?'next':''}"><span class="n">${g.priority}</span>${esc(g.firstName)}${nx&&nx.id===g.id?` <span class="badge b-ok">คนถัดไปในคิว</span>`:''}</div>`}).join('')||'<span class="mut">ยังไม่มีไกด์ที่เปิดใช้งาน</span>'}</div>
    <p class="mut sm" style="margin-bottom:0">จับคู่ไกด์<b>เรียงตามวันและเวลาที่เดินจริง</b> (วันเดียวกันเวลาเดียวกัน → ใครชำระก่อนได้ก่อน) ไกด์วนตามลำดับ 1→2→3→…→1 ต่อเนื่องไม่เริ่มใหม่ · เมื่อมีกลุ่มใหม่ที่<b>เดินก่อน</b>แทรกเข้ามา หรือไกด์แจ้งไม่ว่าง ระบบจัดคู่ใหม่ตั้งแต่จุดนั้นเป็นต้นไป (งานที่เดินก่อนหน้าไม่เปลี่ยน) และแจ้งเตือนไกด์ที่ถูกเปลี่ยนงานอัตโนมัติ · งานที่เริ่มเดินแล้ว/กำหนดไกด์เอง ไม่ถูกเปลี่ยน</p></div>
+  ${standbyCard()}
   <div class="card"><div class="hd"><h3>คิวรายวัน</h3><input type="date" style="width:auto" value="${qDate}" data-chg="qdate"></div>
    <div class="grid2"><div><label>ไกด์ที่พร้อมรับงานวันนี้ (ตามลำดับ)</label>
-     ${dG.map((g,i)=>`<div class="qitem" style="margin-bottom:6px"><span class="n">${i+1}</span>${esc(g.firstName+' '+g.lastName)}</div>`).join('')||'<div class="mut sm">ไม่มีไกด์ว่าง</div>'}
+     ${dG.map((g,i)=>`<div class="qitem" style="margin-bottom:6px"><span class="n">${i+1}</span>${esc(g.firstName+' '+g.lastName)}${sbOn(qDate,g.id)?' <span class="badge b-red">🚑 เวรฉุกเฉิน</span>':''}</div>`).join('')||'<div class="mut sm">ไม่มีไกด์ว่าง</div>'}
      ${preGuides(DB,qDate).map(g=>`<div class="qitem" style="margin-bottom:6px"><span class="n" style="background:#fbe7c4;color:#6d4a0c;font-size:12px">${sTag(g)}</span>${esc(g.firstName+' '+g.lastName)} <span class="badge b-ok">สำรอง · เปิดล่วงหน้า</span></div>`).join('')}
      ${ag.filter(g=>unavailOn(DB,g.id,qDate)).map(g=>`<div class="qitem" style="margin-bottom:6px;opacity:.6"><span class="n" style="background:var(--red)">✕</span>${esc(g.firstName)} — ไม่ว่าง</div>`).join('')}</div>
     <div><label>กลุ่มที่เดินวันนี้ (เรียงตามเวลา)</label>
