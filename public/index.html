@@ -61,7 +61,7 @@ h2{font-size:19px}h3{font-size:16px}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.grid5{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 @media(max-width:800px){.grid4{grid-template-columns:1fr 1fr}.grid3{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
 label{display:block;font-size:13px;color:var(--mut);margin:0 0 4px;font-weight:500}
 input,select,textarea{width:100%;font:inherit;padding:9px 11px;border:1px solid #cfd8d1;border-radius:9px;background:#fff;color:var(--ink)}
@@ -326,7 +326,7 @@ const ROLES={
   guide:{label:'ไกด์',pages:['today','mytrips','inbox','earn','me']},
   checker:{label:'เจ้าหน้าที่ตรวจก่อนเริ่มเดิน',pages:['calendar']}
 };
-const PAGES={backup:'📂 ดูไฟล์สำรอง',refund:'↩️ คืนเงิน',close:'🔒 ปิดงวด/รายงาน',fin:'📊 ภาพรวมการเงิน',journal:'📒 สมุดรายวัน',park:'🌲 นำส่งอุทยาน',expense:'🧾 รายจ่าย/รายรับอื่น',inbox:'🔔 แจ้งเตือน',village:'🏘️ บัญชีหมู่บ้าน',today:'📍 งานวันนี้',earn:'💵 รายได้',me:'📱 แอปและแจ้งเตือน',content:'🌐 จัดการเนื้อหาเว็บไซต์',calendar:'📅 ปฏิทิน',payments:'💳 ช่องทางรับชำระเงิน',dashboard:'📊 แดชบอร์ด',bookings:'📋 รายการจอง',guides:'🧭 มอบหมายงานไกด์',mytrips:'🥾 งานของฉัน',accounting:'💰 บัญชีรายรับ',payouts:'🏦 เบิกจ่ายไกด์',notifications:'🔔 การแจ้งเตือน',users:'👥 จัดการผู้ใช้',settings:'⚙️ ตั้งค่าราคา/ระบบ',audit:'🗂️ บันทึกการใช้งาน'};
+const PAGES={backup:'📂 ดูไฟล์สำรอง',refund:'↩️ คืนเงิน',close:'🔒 ปิดงวด/รายงาน',fin:'📊 ภาพรวมการเงิน',journal:'📒 สมุดรายวัน',park:'🌲 นำส่งอุทยาน',expense:'🧾 รายจ่าย/รายรับอื่น',inbox:'🔔 แจ้งเตือน',village:'🏘️ บัญชีหมู่บ้าน/รถรับส่ง',today:'📍 งานวันนี้',earn:'💵 รายได้',me:'📱 แอปและแจ้งเตือน',content:'🌐 จัดการเนื้อหาเว็บไซต์',calendar:'📅 ปฏิทิน',payments:'💳 ช่องทางรับชำระเงิน',dashboard:'📊 แดชบอร์ด',bookings:'📋 รายการจอง',guides:'🧭 มอบหมายงานไกด์',mytrips:'🥾 งานของฉัน',accounting:'💰 บัญชีรายรับ',payouts:'🏦 เบิกจ่ายไกด์',notifications:'🔔 การแจ้งเตือน',users:'👥 จัดการผู้ใช้',settings:'⚙️ ตั้งค่าราคา/ระบบ',audit:'🗂️ บันทึกการใช้งาน'};
 const PERM={
   confirmPay:['superadmin','admin','finance'],
   assign:['superadmin','admin','guidemgr','staff'],
@@ -448,7 +448,7 @@ const rsKids=b=>(+b.pax?.tc||0)+(+b.pax?.fc||0),rsPeople=()=>RS.pax.ta+RS.pax.fa
 const rsMG=()=>+PUB?.settings?.maxGroup||6,rsMax=b=>rsMG()*(needG(b)||1),rsMin=b=>needG(b)>1?rsMG()*(needG(b)-1)+1:1;
 const rsSized=b=>RS.pax.ta!==(+b.pax?.ta||0)||RS.pax.fa!==(+b.pax?.fa||0)||RS.vehicles!==(+b.vehicles||0)||RS.motos!==(+b.motos||0);
 function rsCalc(b){const er=b.entryRates||PUB?.settings?.entryRates||{},ent=RS.pax.ta*(+er.ta||0)+RS.pax.fa*(+er.fa||0)+(+b.pax?.tc||0)*(+er.tc||0)+(+b.pax?.fc||0)*(+er.fc||0),
-  veh=RS.vehicles*+(b.vehicleFee??PUB?.settings?.vehicleFee??30)+RS.motos*+(b.motoFee??PUB?.settings?.motoFee??20),d=Math.round((ent-(+b.entryTotal||0)+veh-(+b.vehicleTotal||0))*100)/100;return {d,nT:Math.round(((+b.total||0)+d)*100)/100}}
+  veh=RS.vehicles*+(b.vehicleFee??PUB?.settings?.vehicleFee??30)+RS.motos*+(b.motoFee??PUB?.settings?.motoFee??20),shu=(RS.pax.ta+RS.pax.fa+(+b.pax?.tc||0)+(+b.pax?.fc||0))*(+b.shuttleFee||0),d=Math.round((ent-(+b.entryTotal||0)+veh-(+b.vehicleTotal||0)+shu-(+b.shuttleTotal||0))*100)/100;return {d,nT:Math.round(((+b.total||0)+d)*100)/100}}
 function rsSizeHTML(b){const row=(k,l)=>`<div class="rsn"><span>${l}</span><div class="stepper"><button type="button" data-act="rsn" data-k="${k}" data-d="-1" aria-label="ลด${l}">−</button><b data-v="${k}"></b><button type="button" data-act="rsn" data-k="${k}" data-d="1" aria-label="เพิ่ม${l}">+</button></div></div>`;
   return `<div class="rsgrid">${row('ta','คนไทย')}${row('fa','ชาวต่างชาติ')}${row('vehicles','🚗 รถยนต์')}${row('motos','🏍️ จักรยานยนต์')}</div><div id="rsinfo"></div>`}
 function rsInfoHTML(b){const n=rsPeople(),mx=rsMax(b),{d,nT}=rsCalc(b),paid=b.status==='paid'; // กล่องยอดแสดงตลอด (ความสูงคงที่ หน้าจอไม่ขยับ)
@@ -527,7 +527,7 @@ function renderHome(){const S=PUB.site,s=PUB.settings,h=S.home,imgs=S.gallery.im
   return `<div class="homehero" style="background-image:linear-gradient(rgba(20,50,32,.35),rgba(20,50,32,.55)),url('${h.hero||ph('ผาแง่ม',150,1600,700)}')">
     <h1>${esc(h.title)}</h1><p>${esc(h.subtitle)}</p><a class="btn" href="#book" style="background:#f0b54d;color:#3b2a06;font-size:16px;padding:12px 20px;text-decoration:none">จองขึ้นผาแง่ม →</a></div>
   <div class="grid3" style="margin-bottom:16px">
-   <div class="stat"><div class="k">ค่าบริการนำเที่ยว</div><div class="v">${baht(s.groupFee)}</div><div class="s">ต่อกลุ่ม ไม่เกิน ${s.maxGroup} คน ${bigG()?`(${+s.maxGroup+1}–${maxPpl()} คน +${baht(xgFee())} ไกด์คนที่ 2) `:'(เกินนี้จองเป็นกลุ่มใหม่) '}+ ค่าเข้าอุทยานรายคน</div></div>
+   <div class="stat"><div class="k">ค่าบริการนำเที่ยว</div><div class="v">${baht(s.groupFee)}</div><div class="s">ต่อกลุ่ม ไม่เกิน ${s.maxGroup} คน ${bigG()?`(${+s.maxGroup+1}–${maxPpl()} คน +${baht(xgFee())} ไกด์คนที่ 2) `:'(เกินนี้จองเป็นกลุ่มใหม่) '}+ ค่าเข้าอุทยานรายคน${shuFee()?` + ค่ารถรับส่ง ${baht(shuFee())}/คน`:''}</div></div>
    <div class="stat"><div class="k">รอบออกเดินทาง</div><div class="v">${s.slotStart}–${s.slotEnd}</div><div class="s">ทุกวัน${(s.seasons||[]).some(x=>x.active)?' (ยกเว้นช่วงปิดฤดูกาล)':''}</div></div>
    <div class="stat"><div class="k">ไกด์ชุมชน</div><div class="v">${PUB.guideCount} คน</div><div class="s">พาเดินทุกกลุ่ม</div></div></div>
   <div class="card"><p class="prose" style="margin:0">${esc(h.intro)}</p></div>
@@ -608,8 +608,9 @@ const bkBtnText=()=>promoOf(bf.date)?'ยืนยันการจอง (ฟ�
 function promoBanner(p){return `<div class="promobox" role="status">🎉 <b>${esc(p.name)}</b> — เดินขึ้นฟรี ไม่มีค่าใช้จ่าย<div class="sm" style="margin-top:2px"><b>วันนี้ไม่มีไกด์นำทาง</b> · กลุ่มละไม่เกิน ${PUB.settings.maxGroup} คน${p.cap?` · เหลือ <b>${p.left}</b> จาก ${p.cap} ที่`:''}${p.note?`<br>${esc(p.note)}`:''}</div></div>`}
 function promoChips(){const L=(PUB.settings.promos||[]).filter(x=>x.to>=today());if(!L.length)return '';
   return `<div class="promochips">🎉 วันเดินขึ้นฟรี (ไม่มีไกด์): ${L.map(x=>`<button type="button" class="chip" data-act="pickpromo" data-d="${x.from}">${esc(x.name)} · ${promoRange(x)}</button>`).join(' ')}</div>`}
-function promoPriceHTML(p){const s=PUB.settings,full=+s.groupFee+entryOf(bf.pax,s.entryRates)+(bf.vehicles||0)*(+(s.vehicleFee??30))+(bf.motos||0)*(+(s.motoFee??20));
-  return `<div class="l"><span>🎉 ${esc(p.name)}</span><span><b>ฟรี</b></span></div><div class="l"><span>ค่าบริการ · ค่าเข้าอุทยาน${(bf.vehicles||0)+(bf.motos||0)?' · ค่ารถ':''}</span><span><s class="mut">${baht(full)}</s> ฿0</span></div>
+const shuFee=()=>Math.max(0,+(PUB.settings.shuttleFee??40)||0);
+function promoPriceHTML(p){const s=PUB.settings,full=+s.groupFee+entryOf(bf.pax,s.entryRates)+(bf.vehicles||0)*(+(s.vehicleFee??30))+(bf.motos||0)*(+(s.motoFee??20))+paxCount(bf.pax)*shuFee();
+  return `<div class="l"><span>🎉 ${esc(p.name)}</span><span><b>ฟรี</b></span></div><div class="l"><span>ค่าบริการ · ค่าเข้าอุทยาน${(bf.vehicles||0)+(bf.motos||0)?' · ค่ารถ':''}${shuFee()?' · ค่ารถรับส่ง':''}</span><span><s class="mut">${baht(full)}</s> ฿0</span></div>
   <div class="l t"><span>ยอดชำระทั้งหมด</span><span>฿0</span></div><div class="sm" style="margin-top:6px">วันโปรโมชั่น<b>ไม่มีไกด์นำทาง</b> — จองแล้วยืนยันทันที ไม่ต้องโอนเงินหรือแนบสลิป</div>`}
 function updPromoUI(){const pe=document.getElementById('price');if(pe)pe.innerHTML=priceHTML();const bb=document.getElementById('bkbtn');if(bb)bb.textContent=bkBtnText();const bp=document.getElementById('bkpol');if(bp)bp.innerHTML=bkPolicy()}
 function promoCard(){const P=DB.settings.promos||[],live=b=>b.status!=='cancelled'&&b.trip!=='paidcancel';
@@ -652,13 +653,15 @@ function gnoteHTML(){const n=paxCount(bf.pax),gn=guidesFor(n);
   if(!bigG())return n>=maxPpl()?`<div class="gnote">👥 <b>ครบ ${maxPpl()} คนแล้ว — สูงสุดต่อ 1 กลุ่ม</b><div class="sm">ถ้ามีมากกว่า ${maxPpl()} คน ให้จองกลุ่มนี้ให้เสร็จก่อน แล้วกด “จองกลุ่มใหม่” เพื่อจองให้คนที่เหลือ (เลือกรอบเวลาเดียวกันหรือรอบถัดไปได้)</div></div>`:'';
   if(gn<2)return '';
   return `<div class="gnote">👥 <b>กลุ่ม ${n} คน เกิน ${PUB.settings.maxGroup} คน — ต้องเพิ่มไกด์อีก 1 คน รวมไกด์ ${gn} คน</b><div class="sm">บวกค่าไกด์เพิ่ม ${baht((gn-1)*xgFee())} · กลุ่มนี้จะมีไกด์ ${gn} คนเป็นผู้นำทาง</div></div>`}
-function priceHTML(){const pr=promoOf(bf.date);if(pr)return promoPriceHTML(pr);const s=PUB.settings,e=entryOf(bf.pax,s.entryRates),vf=+(s.vehicleFee??30),mf=+(s.motoFee??20),vt=(bf.vehicles||0)*vf+(bf.motos||0)*mf,gn=guidesFor(paxCount(bf.pax)),xt=(gn-1)*xgFee();
+function priceHTML(){const pr=promoOf(bf.date);if(pr)return promoPriceHTML(pr);const s=PUB.settings,e=entryOf(bf.pax,s.entryRates),vf=+(s.vehicleFee??30),mf=+(s.motoFee??20),vt=(bf.vehicles||0)*vf+(bf.motos||0)*mf,gn=guidesFor(paxCount(bf.pax)),xt=(gn-1)*xgFee(),np=paxCount(bf.pax),sf=shuFee(),st=np*sf;
   return `<div class="l"><span>ค่าบริการนำเที่ยว (ต่อกลุ่ม)</span><span>${baht(s.groupFee)}</span></div>
   ${xt?`<div class="l"><span>ค่าไกด์เพิ่ม (ไกด์คนที่ 2) · กลุ่มเกิน ${s.maxGroup} คน</span><span>${baht(xt)}</span></div>`:''}
   ${PAX.filter(([k])=>bf.pax[k]).map(([k,l])=>`<div class="l"><span>ค่าเข้าอุทยาน ${l} ${baht(s.entryRates[k])} × ${bf.pax[k]}</span><span>${baht(s.entryRates[k]*bf.pax[k])}</span></div>`).join('')}
   ${bf.vehicles?`<div class="l"><span>ค่ารถยนต์เข้าอุทยาน ${baht(vf)} × ${bf.vehicles} คัน</span><span>${baht(bf.vehicles*vf)}</span></div>`:''}
   ${bf.motos?`<div class="l"><span>ค่ารถจักรยานยนต์เข้าอุทยาน ${baht(mf)} × ${bf.motos} คัน</span><span>${baht(bf.motos*mf)}</span></div>`:''}
-  <div class="l t"><span>ยอดชำระทั้งหมด</span><span>${baht(+s.groupFee+xt+e+vt)}</span></div>`}
+  ${st?`<div class="l"><span>ค่ารถรับส่ง ${baht(sf)} × ${np} คน</span><span>${baht(st)}</span></div>`:''}
+  <div class="l t"><span>ยอดชำระทั้งหมด</span><span>${baht(+s.groupFee+xt+e+vt+st)}</span></div>`}
+const shRow=b=>+b.shuttleTotal?`<dt>ค่ารถรับส่ง</dt><dd>${baht(b.shuttleTotal)} <span class="sm mut">(${baht(b.shuttleFee)} × ${b.people} คน)</span></dd>`:'';
 const xgRow=b=>b.extraGuideTotal?`<dt>ค่าไกด์เพิ่ม</dt><dd>${baht(b.extraGuideTotal)} <span class="sm mut">(กลุ่มเกิน ${PUB?.settings?.maxGroup||6} คน ใช้ไกด์ ${needG(b)} คน)</span></dd>`:'';
 function renderDone(b,fromBooking){
   const ok=b.status==='paid';
@@ -675,7 +678,7 @@ function renderDone(b,fromBooking){
   <div class="card"><h3>รายละเอียดการจอง</h3>
    <dl class="kv"><dt>รหัสการจอง</dt><dd><b style="font-size:17px">${b.code}</b></dd><dt>วันที่</dt><dd>${fmtDate(b.date)}</dd><dt>เวลาออกเดินทาง</dt><dd>${b.time} น.</dd>
    <dt>จำนวน</dt><dd>${b.people} คน${needG(b)>1?` · <b>ไกด์ ${needG(b)} คน</b>`:''}<div class="sm mut">${paxText(b.pax||{})}</div></dd><dt>ผู้จอง</dt><dd>${esc(b.name)} · ${esc(b.phone)}</dd>${b.email?`<dt>อีเมล</dt><dd>${esc(b.email)}</dd>`:''}
-   ${b.promo?(b.vehicles||b.motos?`<dt>รถเข้าอุทยาน</dt><dd>${vehText(b)}</dd>`:''):`<dt>ค่าบริการกลุ่ม</dt><dd>${baht(b.groupFee)}</dd>${xgRow(b)}<dt>ค่าเข้าอุทยาน</dt><dd>${baht(b.entryTotal)}</dd>${b.vehicles||b.motos?`<dt>ค่ารถเข้าอุทยาน</dt><dd>${baht(b.vehicleTotal)} <span class="sm mut">(${vehText(b)})</span></dd>`:''}`}<dt>ยอดชำระ</dt><dd>${b.promo?`<b>ฟรี</b> <span class="sm mut">(โปรโมชั่น · ไม่มีไกด์นำทาง${b.refund?` · คืนเงิน ${baht(b.refund.amt)}${b.refund.st==='paid'?' แล้ว':''}`:''})</span>`:`<b>${baht(b.paidAmount||b.total)}</b>`}</dd>
+   ${b.promo?(b.vehicles||b.motos?`<dt>รถเข้าอุทยาน</dt><dd>${vehText(b)}</dd>`:''):`<dt>ค่าบริการกลุ่ม</dt><dd>${baht(b.groupFee)}</dd>${xgRow(b)}<dt>ค่าเข้าอุทยาน</dt><dd>${baht(b.entryTotal)}</dd>${b.vehicles||b.motos?`<dt>ค่ารถเข้าอุทยาน</dt><dd>${baht(b.vehicleTotal)} <span class="sm mut">(${vehText(b)})</span></dd>`:''}${shRow(b)}`}<dt>ยอดชำระ</dt><dd>${b.promo?`<b>ฟรี</b> <span class="sm mut">(โปรโมชั่น · ไม่มีไกด์นำทาง${b.refund?` · คืนเงิน ${baht(b.refund.amt)}${b.refund.st==='paid'?' แล้ว':''}`:''})</span>`:`<b>${baht(b.paidAmount||b.total)}</b>`}</dd>
    <dt>สถานะ</dt><dd>${ok?'<span class="badge b-ok">จองสำเร็จ</span>':'<span class="badge b-warn">รอเจ้าหน้าที่ตรวจสอบสลิป</span>'}</dd></dl>
    <p class="mut sm">ใช้รหัสการจองและเบอร์โทรตรวจสอบสถานะได้ที่เมนู “ตรวจสอบการจอง” · ${b.promo?'หากไม่สะดวกมา กรุณาแจ้งเจ้าหน้าที่เพื่อคืนที่ให้ผู้อื่น':'ชำระแล้วไม่คืนเงินทุกกรณี แต่ขอเลื่อนวันได้โดยติดต่อเจ้าหน้าที่'}</p>
    <div class="row" style="gap:8px;flex-wrap:wrap">${!ok&&fromBooking?`<button class="btn ghost sm" data-act="reslip">ส่งสลิปใหม่</button>`:''}${fromBooking?`<button class="btn ghost sm" data-act="newbook">จองกลุ่มใหม่</button>`:''}</div></div>`;
@@ -697,7 +700,7 @@ function renderPayment(b,fromBooking){
   <div class="card"><h3>รายละเอียดการจอง</h3>
    <dl class="kv"><dt>รหัสการจอง</dt><dd><b style="font-size:17px">${b.code}</b></dd><dt>วันที่</dt><dd>${fmtDate(b.date)}</dd><dt>เวลา</dt><dd>${b.time} น.</dd>
    <dt>จำนวน</dt><dd>${b.people} คน${needG(b)>1?` · <b>ไกด์ ${needG(b)} คน</b>`:''}<div class="sm mut">${paxText(b.pax||{})}</div></dd><dt>ผู้จอง</dt><dd>${esc(b.name)} · ${esc(b.phone)}</dd>
-   <dt>ค่าบริการกลุ่ม</dt><dd>${baht(b.groupFee)}</dd>${xgRow(b)}<dt>ค่าเข้าอุทยาน</dt><dd>${baht(b.entryTotal)}</dd>${b.vehicles||b.motos?`<dt>ค่ารถเข้าอุทยาน</dt><dd>${baht(b.vehicleTotal)} <span class="sm mut">(${vehText(b)})</span></dd>`:''}<dt>รวม</dt><dd><b>${baht(b.total)}</b></dd>${b.part?`<dt>ได้รับแล้ว</dt><dd>${baht(b.part.paid)} <span class="sm mut">(${b.part.n} สลิป)</span></dd><dt>ค้างชำระ</dt><dd><b style="color:#a33c00">${baht(b.part.remain)}</b></dd>`:''}
+   <dt>ค่าบริการกลุ่ม</dt><dd>${baht(b.groupFee)}</dd>${xgRow(b)}<dt>ค่าเข้าอุทยาน</dt><dd>${baht(b.entryTotal)}</dd>${b.vehicles||b.motos?`<dt>ค่ารถเข้าอุทยาน</dt><dd>${baht(b.vehicleTotal)} <span class="sm mut">(${vehText(b)})</span></dd>`:''}${shRow(b)}<dt>รวม</dt><dd><b>${baht(b.total)}</b></dd>${b.part?`<dt>ได้รับแล้ว</dt><dd>${baht(b.part.paid)} <span class="sm mut">(${b.part.n} สลิป)</span></dd><dt>ค้างชำระ</dt><dd><b style="color:#a33c00">${baht(b.part.remain)}</b></dd>`:''}
    <dt>สถานะ</dt><dd>${stB(b)}</dd></dl>
    <p class="mut sm">เก็บรหัสการจองไว้ใช้ตรวจสอบสถานะที่เมนู “ตรวจสอบการจอง”</p><p class="sm" style="color:#6d4a0c">${POLICY()}</p>
    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn" data-act="savebk">💾 บันทึกรายละเอียดการจอง</button>${fromBooking?`<button class="btn ghost" data-act="newbook">จองกลุ่มใหม่</button>`:''}</div>
@@ -893,7 +896,7 @@ function pDashboard(){
   ${revChart()}
   <div class="card"><h3>รายรับ (ชำระแล้ว ตามวันเดินป่า)</h3><div class="grid4">
    ${[['วันนี้',[t,t]],['สัปดาห์นี้',wk],['เดือนนี้',mo],['ทั้งหมด',null]].map(([k,r])=>{const x=L.filter(b=>(!r||inR(b.date,r))&&b.status==='paid');const sum=f=>x.reduce((a,b)=>a+f(b),0); // ทั้งหมด = ทุกการจองที่ชำระแล้ว (ทุกวันเดิน รวมที่ยังไม่ถึงวัน)
-     return `<div class="stat" style="background:${r?'#fafbf9':'#eef6f1;border-color:#cfe3d6'}"><div class="k">${k}${r?'':` <span class="sm mut">· ${x.length} กลุ่ม</span>`}</div><div class="v"${r?'':' style="color:var(--g)"'}>${baht(sum(b=>b.total))}</div><div class="s">${[['ไกด์',sum(gTotal)],['หมู่บ้าน',sum(b=>b.split.village)],['อุทยาน',sum(b=>b.split.park)],['ค่าเข้า',sum(b=>b.entryTotal)],['ค่ารถ',sum(b=>b.vehicleTotal||0)]].map(([l,v])=>`<span style="white-space:nowrap">${l} ${baht(v)}</span>`).join(' · ')}</div></div>`}).join('')}
+     return `<div class="stat" style="background:${r?'#fafbf9':'#eef6f1;border-color:#cfe3d6'}"><div class="k">${k}${r?'':` <span class="sm mut">· ${x.length} กลุ่ม</span>`}</div><div class="v"${r?'':' style="color:var(--g)"'}>${baht(sum(b=>b.total))}</div><div class="s">${[['ไกด์',sum(gTotal)],['หมู่บ้าน',sum(b=>b.split.village)],['อุทยาน',sum(b=>b.split.park)],['ค่าเข้า',sum(b=>b.entryTotal)],['ค่ารถ',sum(b=>b.vehicleTotal||0)],['รถรับส่ง',sum(b=>+b.shuttleTotal||0)]].filter(([l,v])=>v||l!=='รถรับส่ง').map(([l,v])=>`<span style="white-space:nowrap">${l} ${baht(v)}</span>`).join(' · ')}</div></div>`}).join('')}
   </div></div>
   <div class="card"><div class="hd"><h3>ผู้ที่จะเดินป่าพรุ่งนี้ · ${fmtDate(tm)}</h3><span class="badge b-blue">${tmB.length} กลุ่ม / ${tmB.reduce((a,b)=>a+b.people,0)} คน</span></div>
    ${tmB.length?`<div class="tbl-wrap"><table><tr><th>เวลา</th><th>รหัส</th><th>ผู้จอง</th><th>โทร</th><th class="num">คน</th><th>ชำระ</th><th>ไกด์</th></tr>
@@ -1104,21 +1107,22 @@ function accData(){const r=accRange(),L=DB.bookings.filter(b=>b.status==='paid'&
 function accRange(){const t=today();if(acc.preset==='month')return monthRange(t);if(acc.preset==='last'){const d=new Date(t+'T00:00:00');d.setDate(0);return monthRange(ymd(d))}if(acc.preset==='all')return['0000-01-01','9999-12-31'];return[acc.from||'0000-01-01',acc.to||'9999-12-31']}
 function pAccounting(){
   const r=accRange(),L=DB.bookings.filter(b=>b.status==='paid'&&inR(b.date,r)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
-  const sum=f=>L.reduce((a,b)=>a+f(b),0),G=sum(gTotal),V=sum(b=>b.split.village),P=sum(b=>b.split.park),E=sum(b=>b.entryTotal),VH=sum(b=>b.vehicleTotal||0);
-  const gPaid=gPaidOf(L),XG=sum(b=>+b.split.guide2||0);
+  const sum=f=>L.reduce((a,b)=>a+f(b),0),G=sum(gTotal),V=sum(b=>b.split.village),P=sum(b=>b.split.park),E=sum(b=>b.entryTotal),VH=sum(b=>b.vehicleTotal||0),SH=sum(b=>+b.shuttleTotal||0);
+  const gPaid=gPaidOf(L),XG=sum(b=>+b.split.guide2||0),shP=sum(b=>b.spay?.paid?+b.shuttleTotal||0:0);
   return `<div class="hd"><h2>บัญชีรายรับ</h2><div class="row" style="gap:6px"><button class="btn ghost sm" data-act="accpdf">📄 ส่งออก PDF</button><button class="btn ghost sm" data-act="acccsv">⬇ ดาวน์โหลด CSV</button><button class="btn ghost sm" data-act="csv">คัดลอก CSV</button></div></div>
   <div class="card"><div class="row"><div class="tabs">${[['month','เดือนนี้'],['last','เดือนก่อน'],['all','ทั้งหมด'],['custom','กำหนดเอง']].map(([k,l])=>`<button data-act="accp" data-k="${k}" class="${acc.preset===k?'on':''}">${l}</button>`).join('')}</div>
    ${acc.preset==='custom'?`<input type="date" style="width:auto" value="${acc.from}" data-chg="accfrom"> – <input type="date" style="width:auto" value="${acc.to}" data-chg="accto">`:''}
    <span class="mut sm">นับเฉพาะการจองที่ชำระเงินแล้ว ตามวันเดินป่า</span></div></div>
-  <div class="grid4" style="margin-bottom:16px">
+  <div class="grid5" style="margin-bottom:16px">
    <div class="stat"><div class="k">ส่วนของไกด์</div><div class="v">${baht(G)}</div><div class="s">จ่ายแล้ว ${baht(gPaid)} · ค้างจ่าย ${baht(G-gPaid)}${XG?` · รวมค่าไกด์เพิ่ม (ไกด์คนที่ 2) ${baht(XG)}`:''}</div></div>
    <div class="stat"><div class="k">ส่วนกลางหมู่บ้าน</div><div class="v">${baht(V)}</div><div class="s">${L.length} กลุ่ม × ${baht(DB.settings.split.village)}</div></div>
    <div class="stat"><div class="k">ส่วนของอุทยาน</div><div class="v">${baht(P)}</div><div class="s">${L.length} กลุ่ม × ${baht(DB.settings.split.park)}</div></div>
-   <div class="stat"><div class="k">ค่าเข้าพื้นที่อุทยาน</div><div class="v">${baht(E)}</div><div class="s">${sum(b=>b.people)} คน${VH?` · ค่ารถ ${baht(VH)} (รถยนต์ ${sum(b=>b.vehicles||0)} · จยย. ${sum(b=>b.motos||0)} คัน)`:''}</div></div></div>
-  <div class="card"><div class="hd"><h3>รายละเอียด</h3><b>รวมทั้งหมด ${baht(G+V+P+E+VH)}</b></div><div class="tbl-wrap"><table>
-   <tr><th>วันที่</th><th>รหัส</th><th>ไกด์</th><th class="num">คน</th><th class="num">ไกด์</th><th class="num">ส่วนกลางหมู่บ้าน</th><th class="num">อุทยาน</th><th class="num">ค่าเข้าอุทยาน</th><th class="num">ค่ารถ</th><th class="num">รวม</th></tr>
-   ${L.map(b=>`<tr><td>${fmtDateS(b.date)}</td><td>${b.code}</td><td>${esc(gNames(DB,b))}</td><td class="num">${b.people}</td><td class="num">${baht(gTotal(b))}${+b.split.guide2?`<div class="sm mut">${baht(b.split.guide)}+${baht(b.split.guide2)}</div>`:''}</td><td class="num">${baht(b.split.village)}</td><td class="num">${baht(b.split.park)}</td><td class="num">${baht(b.entryTotal)}</td><td class="num">${baht(b.vehicleTotal||0)}</td><td class="num"><b>${baht(b.total)}</b></td></tr>`).join('')||`<tr><td colspan="10" class="empty">ไม่มีรายการในช่วงนี้</td></tr>`}
-   <tfoot><tr><td colspan="3">รวม</td><td class="num">${sum(b=>b.people)}</td><td class="num">${baht(G)}</td><td class="num">${baht(V)}</td><td class="num">${baht(P)}</td><td class="num">${baht(E)}</td><td class="num">${baht(VH)}</td><td class="num">${baht(G+V+P+E+VH)}</td></tr></tfoot></table></div></div>`;
+   <div class="stat"><div class="k">ค่าเข้าพื้นที่อุทยาน</div><div class="v">${baht(E)}</div><div class="s">${sum(b=>b.people)} คน${VH?` · ค่ารถ ${baht(VH)} (รถยนต์ ${sum(b=>b.vehicles||0)} · จยย. ${sum(b=>b.motos||0)} คัน)`:''}</div></div>
+   <div class="stat"><div class="k">🚐 ค่ารถรับส่ง</div><div class="v">${baht(SH)}</div><div class="s">${sum(b=>+b.shuttleTotal?b.people:0)} คน · จ่ายแล้ว ${baht(shP)} · ค้างจ่าย ${baht(SH-shP)}</div></div></div>
+  <div class="card"><div class="hd"><h3>รายละเอียด</h3><b>รวมทั้งหมด ${baht(G+V+P+E+VH+SH)}</b></div><div class="tbl-wrap"><table>
+   <tr><th>วันที่</th><th>รหัส</th><th>ไกด์</th><th class="num">คน</th><th class="num">ไกด์</th><th class="num">ส่วนกลางหมู่บ้าน</th><th class="num">อุทยาน</th><th class="num">ค่าเข้าอุทยาน</th><th class="num">ค่ารถ</th><th class="num">รถรับส่ง</th><th class="num">รวม</th></tr>
+   ${L.map(b=>`<tr><td>${fmtDateS(b.date)}</td><td>${b.code}</td><td>${esc(gNames(DB,b))}</td><td class="num">${b.people}</td><td class="num">${baht(gTotal(b))}${+b.split.guide2?`<div class="sm mut">${baht(b.split.guide)}+${baht(b.split.guide2)}</div>`:''}</td><td class="num">${baht(b.split.village)}</td><td class="num">${baht(b.split.park)}</td><td class="num">${baht(b.entryTotal)}</td><td class="num">${baht(b.vehicleTotal||0)}</td><td class="num">${baht(+b.shuttleTotal||0)}</td><td class="num"><b>${baht(b.total)}</b></td></tr>`).join('')||`<tr><td colspan="11" class="empty">ไม่มีรายการในช่วงนี้</td></tr>`}
+   <tfoot><tr><td colspan="3">รวม</td><td class="num">${sum(b=>b.people)}</td><td class="num">${baht(G)}</td><td class="num">${baht(V)}</td><td class="num">${baht(P)}</td><td class="num">${baht(E)}</td><td class="num">${baht(VH)}</td><td class="num">${baht(SH)}</td><td class="num">${baht(G+V+P+E+VH+SH)}</td></tr></tfoot></table></div></div>`;
 }
 
 /* ส่วนกลางหมู่บ้าน: ยอดรอโอน (รวมเป็นแถวเดียว) / ที่โอนแล้ว (แยกตามครั้งที่โอน) */
@@ -1129,6 +1133,17 @@ function vilRows(tab){const done=DB.bookings.filter(b=>vilDueC(b)>0).sort((a,b)=
   const by={};done.filter(b=>b.vpay?.paid).forEach(b=>(by[b.vpay.batch]=by[b.vpay.batch]||[]).push(b));
   return Object.values(by).map(L=>mk(L,{paid:true,...L[0].vpay})).sort((a,b)=>b.paidAt.localeCompare(a.paidAt))}
 const vRange=r=>r.from===r.to?fmtDateS(r.from):`${fmtDateS(r.from)} – ${fmtDateS(r.to)}`;
+/* ค่ารถรับส่ง: ค้างจ่ายเมื่อจบงาน (รวมลูกค้าไม่มา/ยกเลิกไม่คืนเงิน) · ยอดรอจ่าย = แถวเดียว · จ่ายแล้ว = แยกตามครั้งที่จ่าย */
+const shDueC=b=>!b.refund&&b.status==='paid'&&isDone(b)?+b.shuttleTotal||0:0;
+function shRows(tab){const done=DB.bookings.filter(b=>shDueC(b)>0).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+  const mk=(L,x)=>({L,n:L.length,ppl:L.reduce((a,b)=>a+(+b.people||0),0),amt:L.reduce((a,b)=>a+shDueC(b),0),from:L[0].date,to:L[L.length-1].date,codes:L.map(b=>b.code),...(x||{})});
+  if(tab==='unpaid'){const L=done.filter(b=>!b.spay?.paid);return L.length?[mk(L,{paid:false})]:[]}
+  const by={};done.filter(b=>b.spay?.paid).forEach(b=>(by[b.spay.batch]=by[b.spay.batch]||[]).push(b));
+  return Object.values(by).map(L=>mk(L,{paid:true,...L[0].spay})).sort((a,b)=>b.paidAt.localeCompare(a.paidAt))}
+const acctFields=(f,v,ed,ph)=>`<div class="grid3">
+   <div class="field"><label>ชื่อธนาคาร</label><input name="bankName" value="${esc(v.bankName||'')}" placeholder="${ph[0]}"${ed?'':' disabled'}></div>
+   <div class="field"><label>ชื่อบัญชี</label><input name="accountName" value="${esc(v.accountName||'')}" placeholder="${ph[1]}"${ed?'':' disabled'}></div>
+   <div class="field"><label>เลขที่บัญชี</label><input name="accountNo" value="${esc(v.accountNo||'')}" inputmode="numeric" placeholder="เช่น 020-1-23456-7"${ed?'':' disabled'}></div></div>`;
 function pVillage(){const v=DB.settings.villageAcct||{},sp=+DB.settings.split?.village||0,ed=can('payments'),pend=vilRows('unpaid')[0],dis=ed?'':' disabled';
   return `<h2>บัญชีหมู่บ้าน</h2><p class="mut sm" style="margin-top:-6px">บัญชีที่รับเงิน “ส่วนกลางหมู่บ้าน” (${baht(sp)} ต่อกลุ่ม) · แสดงเป็นรายการแรกในหน้า เบิกจ่ายไกด์</p>
   <div class="card"><h3>🏘️ ข้อมูลบัญชี</h3><form data-form="village"><div class="grid3">
@@ -1137,40 +1152,52 @@ function pVillage(){const v=DB.settings.villageAcct||{},sp=+DB.settings.split?.v
    <div class="field"><label>เลขที่บัญชี</label><input name="accountNo" value="${esc(v.accountNo||'')}" inputmode="numeric" placeholder="เช่น 020-1-23456-7"${dis}></div></div>
    ${ed?'<div style="margin-top:12px"><button class="btn" type="submit">บันทึกบัญชีหมู่บ้าน</button></div>':''}</form></div>
   <div class="card"><div class="hd"><h3>ยอดค้างโอนให้หมู่บ้าน</h3><a class="btn ghost sm" href="#admin-payouts">ไปหน้าเบิกจ่าย →</a></div>
-   ${pend?`<div class="v" style="font-size:24px;font-weight:700">${baht(pend.amt)}</div><div class="sm mut">${pend.n} กลุ่ม · เดิน ${vRange(pend)}</div>`:'<span class="mut">ไม่มียอดค้างโอน 🎉</span>'}</div>`}
+   ${pend?`<div class="v" style="font-size:24px;font-weight:700">${baht(pend.amt)}</div><div class="sm mut">${pend.n} กลุ่ม · เดิน ${vRange(pend)}</div>`:'<span class="mut">ไม่มียอดค้างโอน 🎉</span>'}</div>
+  ${shuttleAcctCard()}`}
+function shuttleAcctCard(){const v=DB.settings.shuttleAcct||{},ed=can('payments'),sp=shRows('unpaid')[0];
+  return `<h2 style="margin-top:22px">บัญชีผู้รับค่ารถรับส่ง</h2><p class="mut sm" style="margin-top:-6px">ค่ารถรับส่ง ${baht(+(DB.settings.shuttleFee??40))} ต่อคน (เปลี่ยนราคาได้ที่ ⚙️ ตั้งค่าราคา/ระบบ) · ค้างจ่ายเมื่อจบงาน รวมกลุ่มที่ลูกค้าไม่มา/ยกเลิกไม่คืนเงิน · ไม่บังคับมีบัญชี (จ่ายเงินสดได้)</p>
+  <div class="card"><h3>🚐 ข้อมูลบัญชี</h3><form data-form="shuttle">${acctFields('shuttle',v,ed,['เช่น กสิกรไทย','เช่น นายสมชาย ใจดี (รถรับส่ง)'])}
+   ${ed?'<div style="margin-top:12px"><button class="btn" type="submit">บันทึกบัญชีผู้รับค่ารถรับส่ง</button></div>':''}</form></div>
+  <div class="card"><div class="hd"><h3>ยอดค้างจ่ายค่ารถรับส่ง</h3><a class="btn ghost sm" href="#admin-payouts">ไปหน้าเบิกจ่าย →</a></div>
+   ${sp?`<div class="v" style="font-size:24px;font-weight:700">${baht(sp.amt)}</div><div class="sm mut">${sp.n} กลุ่ม · ${sp.ppl} คน · เดิน ${vRange(sp)}</div>`:'<span class="mut">ไม่มียอดค้างจ่าย 🎉</span>'}</div>`}
 /* รายการจ่ายไกด์: 1 งาน = 1 รายการต่อไกด์ (กลุ่มใหญ่ไกด์ 2 คน → 2 รายการ: slot 1 ค่าไกด์หลัก · slot 2 ค่าไกด์เพิ่ม) */
 const payItems=(done,tab)=>done.flatMap(b=>gSlots(b).filter(x=>x.gid).map(x=>({...b,_slot:x.slot,_gid:x.gid,_amt:x.amt,_po:x.po})))
   .filter(i=>tab==='unpaid'?!i._po.paid:tab==='paid'?!!i._po.paid:true).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)||a._slot-b._slot);
 function payData(){const done=DB.bookings.filter(b=>isDone(b)&&b.status==='paid'),L=payItems(done,payTab);
-  return {L,V:vilRows(payTab),lab:payTab==='unpaid'?{text:'รายการรอจ่าย',file:'unpaid'}:{text:'รายการจ่ายแล้ว',file:'paid'}}}
+  return {L,V:vilRows(payTab),SR:shRows(payTab),lab:payTab==='unpaid'?{text:'รายการรอจ่าย',file:'unpaid'}:{text:'รายการจ่ายแล้ว',file:'paid'}}}
 function pPayouts(){
   const done=DB.bookings.filter(b=>isDone(b)&&b.status==='paid');
   const L=payItems(done,payTab),nU=payItems(done,'unpaid').length,nP=payItems(done,'paid').length;
   const owe={};payItems(done,'unpaid').forEach(i=>owe[i._gid]=(owe[i._gid]||0)+i._amt);
-  const logs=DB.audit.filter(a=>a.action.startsWith('payout')),va=DB.settings.villageAcct||{},VP=vilRows('unpaid')[0],VR=vilRows(payTab);
+  const logs=DB.audit.filter(a=>a.action.startsWith('payout')),va=DB.settings.villageAcct||{},VP=vilRows('unpaid')[0],VR=vilRows(payTab),sa=DB.settings.shuttleAcct||{},SP=shRows('unpaid')[0],SR=shRows(payTab);
+  const srow=r=>`<tr style="background:#f3f6fb"><td>${vRange(r)}<div class="sm mut">${r.n} กลุ่ม · ${esc(r.codes.slice(0,4).join(', '))}${r.n>4?' …':''}</div></td><td><b>🚐 ค่ารถรับส่ง</b>${sa.accountName?`<div class="sm">${esc(sa.accountName)}</div>`:''}</td>
+   <td>${sa.accountNo?`${esc(sa.bankName)}<div><b>${esc(sa.accountNo)}</b> <button class="btn ghost sm" data-act="copy" data-v="${esc(sa.accountNo)}">คัดลอก</button></div>`:`<span class="sm mut">ไม่มีบัญชี (จ่ายเงินสด)</span>${can('payments')?' <a href="#admin-village" class="sm">ตั้งค่า →</a>':''}`}</td><td>-</td>
+   <td class="sm">รถรับส่ง<br>${r.ppl} คน · ${r.n} กลุ่ม</td><td class="num"><b>${baht(r.amt)}</b></td>
+   <td>${r.paid?`${badge(['จ่ายแล้ว','b-ok'])}<div class="sm mut">โดย ${esc(r.paidByName)}<br>${fmtDT(r.paidAt)}${r.ref?`<br>อ้างอิง ${esc(r.ref)}`:''}</div>${can('payoutUndo')?`<button class="btn ghost sm" data-act="payshutundo" data-b="${r.batch}">ยกเลิกการยืนยัน</button>`:''}`:
+     can('payout')?`<button class="btn sm" data-act="payshut">ยืนยันจ่ายค่ารถรับส่งแล้ว</button>`:badge(['รอจ่าย','b-warn'])}</td></tr>`;
   const vrow=r=>`<tr style="background:#f2f8f4"><td>${vRange(r)}<div class="sm mut">${r.n} กลุ่ม · ${esc(r.codes.slice(0,4).join(', '))}${r.n>4?' …':''}</div></td><td><b>🏘️ บัญชีหมู่บ้าน</b>${va.accountName?`<div class="sm">${esc(va.accountName)}</div>`:''}</td>
    <td>${va.accountNo?`${esc(va.bankName)}<div><b>${esc(va.accountNo)}</b> <button class="btn ghost sm" data-act="copy" data-v="${esc(va.accountNo)}">คัดลอก</button></div>`:`<span style="color:var(--red)">ยังไม่ได้ตั้งค่าบัญชีหมู่บ้าน</span> <a href="#admin-village" class="sm">ตั้งค่า →</a>`}</td><td>-</td>
    <td class="sm">ส่วนกลางหมู่บ้าน<br>${r.n} กลุ่ม</td><td class="num"><b>${baht(r.amt)}</b></td>
    <td>${r.paid?`${badge(['โอนแล้ว','b-ok'])}<div class="sm mut">โดย ${esc(r.paidByName)}<br>${fmtDT(r.paidAt)}${r.ref?`<br>อ้างอิง ${esc(r.ref)}`:''}</div>${can('payoutUndo')?`<button class="btn ghost sm" data-act="payvilundo" data-b="${r.batch}">ยกเลิกการยืนยัน</button>`:''}`:
      can('payout')?`<button class="btn sm" data-act="payvil">ยืนยันโอนให้หมู่บ้านแล้ว</button>`:badge(['รอโอน','b-warn'])}</td></tr>`;
-  return `<div class="hd"><h2>เบิกจ่ายค่าไกด์ / หมู่บ้าน</h2><div class="row" style="gap:6px"><button class="btn ghost sm" data-act="paypdf">📄 ส่งออก PDF</button><button class="btn ghost sm" data-act="paycsv">⬇ ดาวน์โหลด CSV</button></div></div>
-  <div class="card"><h3>ยอดค้างจ่าย</h3><div class="queue">${VP?`<div class="qitem" style="border-color:var(--g2);background:#f2f8f4"><b>🏘️ บัญชีหมู่บ้าน</b> <span class="badge b-warn">${baht(VP.amt)}</span></div>`:''}${Object.keys(owe).map(id=>`<div class="qitem"><b>${esc(gName(DB,id))}</b> <span class="badge b-warn">${baht(owe[id])}</span></div>`).join('')||(VP?'':'<span class="mut">ไม่มียอดค้างจ่าย 🎉</span>')}</div>
+  return `<div class="hd"><h2>เบิกจ่ายค่าไกด์ / หมู่บ้าน / รถรับส่ง</h2><div class="row" style="gap:6px"><button class="btn ghost sm" data-act="paypdf">📄 ส่งออก PDF</button><button class="btn ghost sm" data-act="paycsv">⬇ ดาวน์โหลด CSV</button></div></div>
+  <div class="card"><h3>ยอดค้างจ่าย</h3><div class="queue">${VP?`<div class="qitem" style="border-color:var(--g2);background:#f2f8f4"><b>🏘️ บัญชีหมู่บ้าน</b> <span class="badge b-warn">${baht(VP.amt)}</span></div>`:''}${SP?`<div class="qitem" style="border-color:#b9c9e4;background:#f3f6fb"><b>🚐 ค่ารถรับส่ง</b> <span class="badge b-warn">${baht(SP.amt)}</span></div>`:''}${Object.keys(owe).map(id=>`<div class="qitem"><b>${esc(gName(DB,id))}</b> <span class="badge b-warn">${baht(owe[id])}</span></div>`).join('')||(VP||SP?'':'<span class="mut">ไม่มียอดค้างจ่าย 🎉</span>')}</div>
    <p class="mut sm" style="margin-bottom:0">รายการจะแสดงที่นี่เมื่อไกด์กด “เริ่มการเดินทาง” และ “สิ้นสุดการเดินทาง” ครบแล้ว หรือเมื่อลูกค้าไม่มา/ยกเลิกหลังชำระเงิน (ไกด์ที่ได้รับมอบหมายยังได้ค่าไกด์ตามจำนวนในระบบ และถูกย้ายไปต่อท้ายคิว)</p></div>
-  <div class="card"><div class="hd"><div class="tabs"><button data-act="ptab" data-k="unpaid" class="${payTab==='unpaid'?'on':''}">รอจ่าย (${nU+(VP?1:0)})</button><button data-act="ptab" data-k="paid" class="${payTab==='paid'?'on':''}">จ่ายแล้ว (${nP+vilRows('paid').length})</button></div></div>
+  <div class="card"><div class="hd"><div class="tabs"><button data-act="ptab" data-k="unpaid" class="${payTab==='unpaid'?'on':''}">รอจ่าย (${nU+(VP?1:0)+(SP?1:0)})</button><button data-act="ptab" data-k="paid" class="${payTab==='paid'?'on':''}">จ่ายแล้ว (${nP+vilRows('paid').length+shRows('paid').length})</button></div></div>
   <div class="tbl-wrap"><table><tr><th>วันที่/รหัส</th><th>ผู้รับเงิน</th><th>ธนาคาร / เลขที่บัญชี</th><th>เบอร์โทร</th><th>เวลาเดินทาง</th><th class="num">ยอด</th><th></th></tr>
-  ${VR.map(vrow).join('')}${L.map(b=>{const g=gObj(DB,b._gid)||{};return `<tr><td>${fmtDateS(b.date)} ${b.time}<div class="sm mut">${b.code}</div></td><td><b>${esc(g.firstName)} ${esc(g.lastName)}</b>${needG(b)>1?`<div class="sm mut">👥 ${b._slot===2?'ไกด์คนที่ 2 (ค่าไกด์เพิ่ม)':'ไกด์หลัก'}</div>`:''}</td>
+  ${VR.map(vrow).join('')}${SR.map(srow).join('')}${L.map(b=>{const g=gObj(DB,b._gid)||{};return `<tr><td>${fmtDateS(b.date)} ${b.time}<div class="sm mut">${b.code}</div></td><td><b>${esc(g.firstName)} ${esc(g.lastName)}</b>${needG(b)>1?`<div class="sm mut">👥 ${b._slot===2?'ไกด์คนที่ 2 (ค่าไกด์เพิ่ม)':'ไกด์หลัก'}</div>`:''}</td>
    <td>${g.accountNo?`${esc(g.bankName)}<div><b>${esc(g.accountNo)}</b> <button class="btn ghost sm" data-act="copy" data-v="${esc(g.accountNo)}">คัดลอก</button></div>`:'<span style="color:var(--red)">ยังไม่มีเลขบัญชี — ให้ผู้จัดการไกด์เพิ่มก่อนจ่าย</span>'}</td><td>${esc(g.phone)}</td>
    <td class="sm">${b.trip==='completed'?`เริ่ม ${fmtDT(b.startedAt)}<br>จบ ${fmtDT(b.endedAt)}`:`${trB(b)}<br>${esc(b.closeNote||'')}`}</td><td class="num"><b>${baht(b._amt)}</b></td>
    <td>${b._po.paid?`${badge(['จ่ายแล้ว','b-ok'])}<div class="sm mut">โดย ${esc(b._po.paidByName)}<br>${fmtDT(b._po.paidAt)}${b._po.ref?`<br>อ้างอิง ${esc(b._po.ref)}`:''}</div>${can('payoutUndo')?`<button class="btn ghost sm" data-act="payundo" data-id="${b.id}" data-slot="${b._slot}">ยกเลิกการยืนยัน</button>`:''}`:
-     can('payoutGuide')?`<button class="btn sm" data-act="paygd" data-id="${b.id}" data-slot="${b._slot}">ยืนยันชำระเงินให้ไกด์แล้ว</button>`:badge(['รอจ่าย','b-warn'])}</td></tr>`}).join('')}${VR.length||L.length?'':`<tr><td colspan="7" class="empty">ไม่มีรายการ</td></tr>`}</table></div></div>
+     can('payoutGuide')?`<button class="btn sm" data-act="paygd" data-id="${b.id}" data-slot="${b._slot}">ยืนยันชำระเงินให้ไกด์แล้ว</button>`:badge(['รอจ่าย','b-warn'])}</td></tr>`}).join('')}${VR.length||SR.length||L.length?'':`<tr><td colspan="7" class="empty">ไม่มีรายการ</td></tr>`}</table></div></div>
   <div class="card"><h3>Log การยืนยันจ่ายเงิน</h3>${logs.length?`<div class="tbl-wrap"><table><tr><th>เวลา</th><th>ผู้ดูแลระบบ</th><th>รายละเอียด</th></tr>${logs.map(a=>`<tr><td class="sm">${fmtDT(a.at)}</td><td><b>${esc(a.userName)}</b></td><td class="sm">${esc(a.detail)}</td></tr>`).join('')}</table></div>`:'<div class="empty">ยังไม่มี</div>'}</div>`;
 }
 
 /* ========== บัญชี: สมุดรายวัน — ภาพรวมการเงิน · สมุดรายวัน · นำส่งอุทยาน · รายจ่าย/รายรับอื่น ========== */
-const WALS=[['bank','🏦','เงินในบัญชีธนาคาร','ธนาคาร','เงินที่ควรอยู่ในบัญชีรับชำระตอนนี้'],['dep','⏳','เงินรับล่วงหน้า','รับล่วงหน้า','ลูกค้าจ่ายแล้ว ยังไม่ถึงวันเดิน'],['gd','🧭','ค้างจ่ายไกด์','ค้างจ่ายไกด์','ค่าไกด์ของงานที่จบแล้ว'],['vil','🏘️','ค้างโอนหมู่บ้าน','ค้างโอนหมู่บ้าน','ส่วนกลางหมู่บ้านที่ยังไม่โอน'],['park','🌲','ค้างนำส่งอุทยาน','ค้างนำส่งอุทยาน','ส่วนอุทยาน + ค่าเข้า + ค่ารถ ที่ยังไม่ส่ง'],['ref','↩️','ค้างคืนลูกค้า','ค้างคืนลูกค้า','อนุมัติคืนแล้ว ยังไม่ได้โอนคืน'],['fund','💼','กองทุนดำเนินงาน','กองทุน','เงินของกลุ่ม ไว้จ่ายค่าใช้จ่ายส่วนกลาง']];
+const WALS=[['bank','🏦','เงินในบัญชีธนาคาร','ธนาคาร','เงินที่ควรอยู่ในบัญชีรับชำระตอนนี้'],['dep','⏳','เงินรับล่วงหน้า','รับล่วงหน้า','ลูกค้าจ่ายแล้ว ยังไม่ถึงวันเดิน'],['gd','🧭','ค้างจ่ายไกด์','ค้างจ่ายไกด์','ค่าไกด์ของงานที่จบแล้ว'],['vil','🏘️','ค้างโอนหมู่บ้าน','ค้างโอนหมู่บ้าน','ส่วนกลางหมู่บ้านที่ยังไม่โอน'],['park','🌲','ค้างนำส่งอุทยาน','ค้างนำส่งอุทยาน','ส่วนอุทยาน + ค่าเข้า + ค่ารถ ที่ยังไม่ส่ง'],['shut','🚐','ค้างจ่ายค่ารถรับส่ง','ค้างจ่ายรถรับส่ง','ค่ารถรับส่งของงานที่จบแล้ว ที่ยังไม่จ่าย'],['ref','↩️','ค้างคืนลูกค้า','ค้างคืนลูกค้า','อนุมัติคืนแล้ว ยังไม่ได้โอนคืน'],['fund','💼','กองทุนดำเนินงาน','กองทุน','เงินของกลุ่ม ไว้จ่ายค่าใช้จ่ายส่วนกลาง']];
 const WSH=Object.fromEntries(WALS.map(w=>[w[0],w[3]]));
-const LTYPE={open:'ยอดยกมา',pay:'รับชำระ',done:'จบงาน/แบ่งเงิน',gpay:'จ่ายไกด์',vpay:'โอนหมู่บ้าน',ppay:'นำส่งอุทยาน',hold:'ค่าอุทยาน → กองทุน',adj:'ปรับยอดการจอง → กองทุน',exp:'รายจ่ายอื่น',inc:'รายรับอื่น',rfa:'อนุมัติคืนเงิน',rfp:'โอนคืนเงิน',rev:'กลับรายการ'};
-const LCLS={open:'b-blue',pay:'b-ok',done:'b-gray',gpay:'b-warn',vpay:'b-warn',ppay:'b-warn',hold:'b-gray',adj:'b-gray',exp:'b-red',inc:'b-ok',rfa:'b-gray',rfp:'b-red',rev:'b-gray'};
+const LTYPE={open:'ยอดยกมา',pay:'รับชำระ',done:'จบงาน/แบ่งเงิน',gpay:'จ่ายไกด์',vpay:'โอนหมู่บ้าน',spay:'จ่ายค่ารถรับส่ง',ppay:'นำส่งอุทยาน',hold:'ค่าอุทยาน → กองทุน',adj:'ปรับยอดการจอง → กองทุน',exp:'รายจ่ายอื่น',inc:'รายรับอื่น',rfa:'อนุมัติคืนเงิน',rfp:'โอนคืนเงิน',rev:'กลับรายการ'};
+const LCLS={open:'b-blue',pay:'b-ok',done:'b-gray',gpay:'b-warn',vpay:'b-warn',spay:'b-warn',ppay:'b-warn',hold:'b-gray',adj:'b-gray',exp:'b-red',inc:'b-ok',rfa:'b-gray',rfp:'b-red',rev:'b-gray'};
 const r2c=x=>Math.round((+x||0)*100)/100;
 const bt=n=>{n=r2c(n);return (n<0?'−':'')+'฿'+Math.abs(n).toLocaleString('th-TH',{minimumFractionDigits:Number.isInteger(n)?0:2,maximumFractionDigits:2})};
 const acS=()=>({start:'2026-12-01',bankLabel:'',cats:['ค่าธรรมเนียมธนาคาร','ค่าตรวจสลิป EasySlip','ค่าเว็บไซต์/ระบบ','อุปกรณ์/ปฐมพยาบาล','อบรมไกด์','อื่นๆ'],icats:['เงินบริจาค','ดอกเบี้ยธนาคาร','อื่นๆ'],signers:['ผู้จัดทำ','ผู้ตรวจสอบ','ประธาน'].map(role=>({role,name:'',pos:''})),...(DB.settings.acct||{})});
@@ -1188,12 +1215,12 @@ function lgFetch(key,q){const n=DB.acct?.n||0,c=LG[key];if(c&&c.n===n&&(c.rows||
     if(!DIRTY&&!document.getElementById('modal').classList.contains('show'))render()});
   return c&&c.rows?c:null}
 const notOn=t=>`<h2>${t}</h2><div class="card"><b>ยังไม่ได้เปิดใช้สมุดบัญชี</b><p class="sm mut">หน้านี้ใช้ได้หลังเปิดใช้สมุดบัญชี</p><a class="btn sm" href="#admin-fin">ไปหน้าภาพรวมการเงิน →</a></div>`;
-const walletGuide=()=>`<div class="card"><h3>กระเป๋าเงิน 7 ใบที่ระบบติดตาม</h3><p class="sm mut" style="margin-top:-4px">กฎข้อเดียว: <b>เงินในธนาคารตามระบบ = ผลรวมกระเป๋า 2–7 เสมอ</b> ถ้าไม่ตรงแปลว่ามีรายการที่ยังไม่ได้บันทึก</p>
+const walletGuide=()=>`<div class="card"><h3>กระเป๋าเงิน ${WALS.length} ใบที่ระบบติดตาม</h3><p class="sm mut" style="margin-top:-4px">กฎข้อเดียว: <b>เงินในธนาคารตามระบบ = ผลรวมกระเป๋า 2–${WALS.length} เสมอ</b> ถ้าไม่ตรงแปลว่ามีรายการที่ยังไม่ได้บันทึก</p>
   <div class="tbl-wrap"><table><tr><th>#</th><th>กระเป๋า</th><th>ความหมาย</th></tr>${WALS.map(([k,i,l,,d],x)=>`<tr><td>${x+1}</td><td>${i} <b>${l}</b></td><td class="sm">${d}</td></tr>`).join('')}</table></div></div>`;
 function finCheck(A){const B=A.bal||{},done=DB.bookings.filter(b=>b.status==='paid'&&isDone(b));
   const exp={dep:DB.bookings.filter(b=>b.status==='paid'&&!isDone(b)&&!b.refund).reduce((s,b)=>s+(+b.total||0),0),
     gd:done.reduce((s,b)=>s+gSlots(b).filter(x=>x.gid&&!x.po.paid).reduce((a,x)=>a+x.amt,0),0),
-    vil:DB.bookings.reduce((s,b)=>s+(b.vpay?.paid?0:vilDueC(b)),0),ref:DB.bookings.reduce((s,b)=>s+(b.refund?.st==='pending'?+b.refund.amt||0:0),0),
+    vil:DB.bookings.reduce((s,b)=>s+(b.vpay?.paid?0:vilDueC(b)),0),shut:DB.bookings.reduce((s,b)=>s+(b.spay?.paid?0:shDueC(b)),0),ref:DB.bookings.reduce((s,b)=>s+(b.refund?.st==='pending'?+b.refund.amt||0:0),0),
     park:DB.bookings.filter(parkOpenC).reduce((s,b)=>s+parkDueC(b),0)+(+A.openPark||0)};
   return Object.entries(exp).filter(([k,v])=>Math.abs(r2c(v)-r2c(B[k]))>=.01).map(([k,v])=>({k,sys:B[k]||0,exp:r2c(v)}))}
 const lrow=e=>{const rv=e.revBy,canRev=can('acctRev')&&!e.auto&&!rv&&['exp','inc','ppay'].includes(e.type);
@@ -1215,21 +1242,21 @@ function pFin(){const A=DB.acct||{on:false},S=acS(),t=today();
      <div class="tbl-wrap"><table>
       <tr><td>⏳ เงินรับล่วงหน้า<div class="sm mut">ชำระแล้ว ${pv.paid-pv.done||0} รายการ ยังไม่ถึงวันเดิน</div></td><td class="num"><b>${bt(pv.dep)}</b></td></tr>
       <tr><td>🧭 ค้างจ่ายไกด์<div class="sm mut">ตรงกับหน้าเบิกจ่าย</div></td><td class="num"><b>${bt(pv.gd)}</b></td></tr>
-      <tr><td>🏘️ ค้างโอนหมู่บ้าน</td><td class="num"><b>${bt(pv.vil)}</b></td></tr>
+      <tr><td>🏘️ ค้างโอนหมู่บ้าน</td><td class="num"><b>${bt(pv.vil)}</b></td></tr>${pv.shut?`<tr><td>🚐 ค้างจ่ายค่ารถรับส่ง</td><td class="num"><b>${bt(pv.shut)}</b></td></tr>`:''}
       <tr><td>🏦 เงินในบัญชีธนาคาร · 🌲 ค่าอุทยานที่ยังไม่ได้นำส่ง</td><td class="num mut">กรอกตอนกดเปิดใช้</td></tr></table></div>
      <div class="mact" style="justify-content:flex-start">${can('acctSetup')?(ready?`<button class="btn" data-act="fopen">เปิดใช้สมุดบัญชี</button>`:`<button class="btn" disabled>เปิดใช้ได้ตั้งแต่ ${fmtDateS(S.start)}</button>`):'<span class="sm mut">ผู้ดูแลระบบสูงสุด หรือเจ้าหน้าที่บัญชี/การเงิน เป็นผู้กดเปิดใช้</span>'}</div></div>
     ${walletGuide()}`}
   const B=A.bal||{},sumO=r2c(WALS.slice(1).reduce((s,[k])=>s+(+B[k]||0),0)),okRule=Math.abs((+B.bank||0)-sumO)<.01,chk=finCheck(A);
-  const done=DB.bookings.filter(b=>isDone(b)&&b.status==='paid'),gU=payItems(done,'unpaid'),vU=vilRows('unpaid')[0];
+  const done=DB.bookings.filter(b=>isDone(b)&&b.status==='paid'),gU=payItems(done,'unpaid'),vU=vilRows('unpaid')[0],sU=shRows('unpaid')[0];
   const po=DB.bookings.filter(parkOpenC),wait=po.filter(parkWaitC),pReady=r2c(po.filter(b=>!parkWaitC(b)).reduce((s,b)=>s+parkDueC(b),0)+(+A.openPark||0));
   const mr=monthRange(t),M=lgFetch('m|'+mr[0],{from:mr[0],to:mr[1]}),RC=lgFetch('recent',{limit:8}),fl=M?bankFlow(M.rows):null;
-  const todo=[gU.length?[`🧭 จ่ายค่าไกด์ ${gU.length} รายการ`,gU.reduce((s,i)=>s+i._amt,0),'payouts']:null,vU?[`🏘️ โอนส่วนกลางหมู่บ้าน ${vU.n} กลุ่ม`,vU.amt,'payouts']:null,
+  const todo=[gU.length?[`🧭 จ่ายค่าไกด์ ${gU.length} รายการ`,gU.reduce((s,i)=>s+i._amt,0),'payouts']:null,vU?[`🏘️ โอนส่วนกลางหมู่บ้าน ${vU.n} กลุ่ม`,vU.amt,'payouts']:null,sU?[`🚐 จ่ายค่ารถรับส่ง ${sU.n} กลุ่ม`,sU.amt,'payouts']:null,
     pReady>0?['🌲 นำส่งเงินให้อุทยาน',pReady,'park']:null,wait.length?[`❓ รอถามอุทยาน ${wait.length} กลุ่ม (ลูกค้าไม่มา/ยกเลิก)`,wait.reduce((s,b)=>s+holdAmtC(b),0),'park']:null,
     ...(()=>{const R=DB.bookings.filter(b=>b.refund?.st==='pending');return R.length?[[`↩️ โอนคืนลูกค้า ${R.length} รายการ`,R.reduce((s,b)=>s+b.refund.amt,0),'refund']]:[]})(),
     ...(()=>{const o=[],now=t.slice(0,7);for(let m=A.start.slice(0,7);m<now;m=ymAdd(m,1))if(!(A.per||{})[m]?.closed)o.push([`🔒 ปิดงวด ${thMonth(m)}`,null,'close']);return o})()].filter(Boolean);
   const wc=([k,i,l,,d])=>`<div class="stat wal"><div class="k">${i} ${l}</div><div class="v"${+B[k]<0?' style="color:var(--red)"':''}>${bt(B[k])}</div><div class="s">${d}</div></div>`;
   return `<div class="hd"><h2>ภาพรวมการเงิน</h2><div class="row" style="gap:6px">${can('acctPost')?'<a class="btn ghost sm" href="#admin-expense">🧾 รายจ่าย/รายรับอื่น</a>':''}${setBtn}</div></div>
-  <div class="walbank">${wc(WALS[0])}<div class="rule ${okRule?'ok':'bad'}"><div><b>${okRule?'✓ สมดุล':'⚠️ ไม่สมดุล'}</b><div class="sm">เงินในธนาคาร = ผลรวมกระเป๋า 2–7 (${bt(sumO)})</div>${chk.length?'':'<div class="sm">ยอดค้างตรงกับหน้าเบิกจ่ายและรายการจอง</div>'}</div></div></div>
+  <div class="walbank">${wc(WALS[0])}<div class="rule ${okRule?'ok':'bad'}"><div><b>${okRule?'✓ สมดุล':'⚠️ ไม่สมดุล'}</b><div class="sm">เงินในธนาคาร = ผลรวมกระเป๋า 2–${WALS.length} (${bt(sumO)})</div>${chk.length?'':'<div class="sm">ยอดค้างตรงกับหน้าเบิกจ่ายและรายการจอง</div>'}</div></div></div>
   ${chk.length?`<div class="rwarn" style="margin-bottom:12px">⚠️ ยอดในสมุดไม่ตรงกับรายการจอง: ${chk.map(c=>`${WSH[c.k]} ในสมุด ${bt(c.sys)} · ตามรายการจอง ${bt(c.exp)}`).join(' — ')}</div>`:''}
   <div class="wals">${WALS.slice(1).map(wc).join('')}</div>
   <div class="grid2" style="margin-bottom:16px;align-items:start">
@@ -1311,7 +1338,7 @@ function acctSetForm(){const S=acS(),A=DB.acct||{};return `<h3>⚙️ ตั้�
   <div class="grid2"><div class="field"><label>หมวดรายจ่าย (บรรทัดละ 1 หมวด)</label><textarea name="cats" rows="6">${esc(S.cats.join('\n'))}</textarea></div><div class="field"><label>หมวดรายรับอื่น (บรรทัดละ 1 หมวด)</label><textarea name="icats" rows="6">${esc(S.icats.join('\n'))}</textarea></div></div>
   <div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ยกเลิก</button><button class="btn" type="submit">บันทึก</button></div></form>`}
 function acctOpenForm(){const pv=DB.acct?.preview||{};return `<h3>📒 เปิดใช้สมุดบัญชี</h3><form data-form="fopen">
-  <p class="sm" style="margin-top:0">ระบบใช้สถานะการจองตอนนี้เป็นยอดยกมา: รับล่วงหน้า <b>${bt(pv.dep)}</b> · ค้างจ่ายไกด์ <b>${bt(pv.gd)}</b> · ค้างโอนหมู่บ้าน <b>${bt(pv.vil)}</b></p>
+  <p class="sm" style="margin-top:0">ระบบใช้สถานะการจองตอนนี้เป็นยอดยกมา: รับล่วงหน้า <b>${bt(pv.dep)}</b> · ค้างจ่ายไกด์ <b>${bt(pv.gd)}</b> · ค้างโอนหมู่บ้าน <b>${bt(pv.vil)}</b>${pv.shut?` · ค้างจ่ายค่ารถรับส่ง <b>${bt(pv.shut)}</b>`:''}${pv.ref?` · ค้างคืนลูกค้า <b>${bt(pv.ref)}</b>`:''}</p>
   <div class="field"><label>ยอดเงินในบัญชีธนาคารตอนนี้ (ตามแอปธนาคาร / statement) *</label><input name="bank" inputmode="decimal" required data-fopen placeholder="เช่น 25000"></div>
   <div class="field"><label>ค่าอุทยานที่เก็บไว้แล้ว แต่ยังไม่ได้นำส่ง</label><input name="park" inputmode="decimal" value="0" data-fopen><div class="sm mut">ค่าอุทยานของงานที่จบแล้วทั้งหมดในระบบ ${bt(pv.parkAll)} — ยังไม่เคยนำส่งเลยให้ใส่ยอดนี้ · นำส่งครบแล้วใส่ 0</div></div>
   <div class="field"><label>หมายเหตุ</label><input name="note"></div>
@@ -1320,7 +1347,7 @@ function acctOpenForm(){const pv=DB.acct?.preview||{};return `<h3>📒 เปิ
   <div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ยกเลิก</button><button class="btn" type="submit">เปิดใช้สมุดบัญชี</button></div></form>`}
 function fopenPv(){const f=document.querySelector('form[data-form=fopen]'),el=document.getElementById('fopenpv');if(!f||!el)return;const pv=DB.acct?.preview||{},n=v=>+String(v||'').replace(/,/g,'');
   const B=n(f.bank.value),P=n(f.park.value);if(f.bank.value===''||!Number.isFinite(B)){el.innerHTML='กรอกยอดเงินในบัญชีธนาคาร แล้วระบบจะคำนวณกองทุนดำเนินงานให้';return}
-  const F=r2c(B-pv.dep-pv.gd-pv.vil-(Number.isFinite(P)?P:0));
+  const F=r2c(B-pv.dep-pv.gd-pv.vil-(+pv.shut||0)-(+pv.ref||0)-(Number.isFinite(P)?P:0));
   el.innerHTML=`💼 กองทุนดำเนินงาน (ส่วนที่เหลือเป็นของกลุ่ม) = <b${F<0?' style="color:var(--red)"':''}>${bt(F)}</b>${F<0?'<div class="sm" style="color:var(--red)">ติดลบ: ยอดในธนาคารน้อยกว่าเงินที่ต้องจ่ายผู้อื่น — ตรวจตัวเลขอีกครั้ง</div>':''}`}
 document.addEventListener('input',e=>{if(e.target.dataset?.fopen!==undefined)fopenPv()});
 function entryForm(kind){const S=acS(),A=DB.acct,exp=kind==='exp',cats=exp?S.cats:S.icats;
@@ -1421,7 +1448,7 @@ document.addEventListener('input',e=>{if(e.target.closest?.('form[data-form=reco
 async function monthReport(m){const w=window.open('','_blank');if(!w)return toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต pop-up');w.document.write('<p style="font-family:sans-serif;padding:20px">กำลังเตรียมรายงาน…</p>');
   const A=DB.acct,[from,to]=monthRange(m+'-01'),r=await post('/api/admin/ledger',{from,to});if(!r.ok){w.close();return toast(r.error||'โหลดข้อมูลไม่สำเร็จ')}
   const S=acS(),P=(A.per||{})[m]||{},end=walEndC(A,m),prev=walEndC(A,ymAdd(m,-1)),rec={},pay={},cnt={};let start=prev.bank,adj=0;
-  const CAT={pay:['r','รับชำระค่าบริการเดินป่า'],inc:['r','รายรับอื่น'],gpay:['p','จ่ายค่าไกด์'],vpay:['p','โอนส่วนกลางหมู่บ้าน'],ppay:['p','นำส่งเงินอุทยาน (ส่วนอุทยาน + ค่าเข้า + ค่ารถ)'],rfp:['p','คืนเงินลูกค้า'],exp:['p','รายจ่ายอื่น']};
+  const CAT={pay:['r','รับชำระค่าบริการเดินป่า'],inc:['r','รายรับอื่น'],gpay:['p','จ่ายค่าไกด์'],vpay:['p','โอนส่วนกลางหมู่บ้าน'],spay:['p','จ่ายค่ารถรับส่ง'],ppay:['p','นำส่งเงินอุทยาน (ส่วนอุทยาน + ค่าเข้า + ค่ารถ)'],rfp:['p','คืนเงินลูกค้า'],exp:['p','รายจ่ายอื่น']};
   r.rows.slice().reverse().forEach(e=>{const v=+e.lines?.bank||0;if(!v)return;if(e.type==='open'){start=r2c(start+v);return}
     const t=e.type==='rev'?e.of:e.type,c=CAT[t];if(!c){adj=r2c(adj+v);return}
     const nm=(t==='inc'||t==='exp')&&e.cat?`${c[1]}: ${e.cat}`:c[1],B=c[0]==='r'?rec:pay;B[nm]=r2c((B[nm]||0)+(c[0]==='r'?v:-v));if(e.type!=='rev')cnt[nm]=(cnt[nm]||0)+1});
@@ -1521,7 +1548,7 @@ function bkvDetail(id){const o=BKV.d,b=o.bookings.find(x=>x.id===id);if(!b)retur
   openModal(`<h3>${esc(b.code)} <span class="sm mut">(จากไฟล์สำรอง)</span></h3><dl class="kv">
    ${kv('สถานะ',bkvSt(b))}${kv('วันเดิน',`${fmtDate(b.date)} ${esc(b.time)} น.`)}${kv('จองเมื่อ',fmtDT(b.createdAt))}${kv('ผู้จอง',esc(b.name))}${kv('โทร',esc(b.phone))}${kv('อีเมล',esc(b.email||''))}
    ${kv('จำนวน',`${b.people} คน <span class="sm mut">(ไทย ${(+px.ta||0)+(+px.tc||0)} · ต่างชาติ ${(+px.fa||0)+(+px.fc||0)})</span>`)}${b.vehicles||b.motos?kv('รถ',`รถยนต์ ${b.vehicles||0} · จักรยานยนต์ ${b.motos||0}`):''}
-   ${kv('ค่าบริการกลุ่ม',baht(b.groupFee))}${kv('ค่าเข้าอุทยาน',baht(b.entryTotal))}${b.vehicleTotal?kv('ค่ารถ',baht(b.vehicleTotal)):''}${kv('ยอดรวม',`<b>${baht(b.total)}</b>`)}
+   ${kv('ค่าบริการกลุ่ม',baht(b.groupFee))}${kv('ค่าเข้าอุทยาน',baht(b.entryTotal))}${b.vehicleTotal?kv('ค่ารถ',baht(b.vehicleTotal)):''}${+b.shuttleTotal?kv('ค่ารถรับส่ง',`${baht(b.shuttleTotal)} <span class="sm mut">(${baht(b.shuttleFee)} × ${b.people} คน)${b.spay?.paid?' · จ่ายแล้ว':''}</span>`):''}${kv('ยอดรวม',`<b>${baht(b.total)}</b>`)}
    ${b.promo?kv('โปรโมชั่น',esc(b.promo.name)+(b.promo.conv?' (เปลี่ยนจากการจองเดิม)':'')):''}${kv('ชำระผ่าน',esc(ch))}${b.paidConfirmedAt?kv('ยืนยันรับเงิน',`${fmtDT(b.paidConfirmedAt)} โดย ${esc(b.paidConfirmedBy||'-')}`):''}
    ${b.slipRef?kv('เลขอ้างอิงสลิป',esc(b.slipRef)+(b.slipBank?' · '+esc(b.slipBank):'')):''}${b.slipVerify?kv('ผลตรวจธนาคาร',b.slipVerify.ok?`ผ่าน · ยอด ${baht(b.slipVerify.amount)}`:esc(b.slipVerify.msg||'ไม่ผ่าน')):''}
    ${kv('ไกด์',esc(bkvGN(b)))}${b.cancelReason?kv('เหตุผลยกเลิก',esc(b.cancelReason)):''}${b.refund?kv('คืนเงิน',`${baht(b.refund.amt)} · ${b.refund.st==='paid'?'โอนแล้ว'+(b.refund.date?' '+fmtDate(b.refund.date):''):'รอโอนคืน'}${b.refund.to?'<br><span class="sm">'+esc(b.refund.to)+'</span>':''}${b.refund.reason?'<br><span class="sm mut">'+esc(b.refund.reason)+'</span>':''}`):''}
@@ -1530,8 +1557,8 @@ function bkvDetail(id){const o=BKV.d,b=o.bookings.find(x=>x.id===id);if(!b)retur
    <div class="mact"><button class="btn ghost" data-act="mcancel">ปิด</button></div>`)}
 function bkvCSV(){const R=bkvRows(),d=(BKV.d.at||'').slice(0,10);
   if(BKV.tab==='ledger')return dlCSV(`backup-${d}-ledger.csv`,['เลขที่','วันที่','ประเภท','รายการ','อ้างอิง',...WALS.map(w=>w[3]),'โดย'],R.map(e=>[e.no,e.date,LTYPE[e.type]||e.type,e.desc,e.ref||'',...WALS.map(w=>+(e.lines||{})[w[0]]||0),e.by||'']));
-  dlCSV(`backup-${d}-bookings.csv`,['รหัส','จองเมื่อ','วันเดิน','เวลา','ชื่อ','โทร','อีเมล','คน','คนไทย','ต่างชาติ','รถยนต์','จักรยานยนต์','ค่าบริการกลุ่ม','ค่าเข้าอุทยาน','ค่ารถ','ยอดรวม','สถานะ','ชำระผ่าน','ยืนยันรับเงิน','ไกด์','คืนเงิน','โปรโมชั่น','ผ่านการตรวจ'],
-   R.map(b=>{const px=b.pax||{};return [b.code,b.createdAt,b.date,b.time,b.name,b.phone,b.email||'',b.people,(+px.ta||0)+(+px.tc||0),(+px.fa||0)+(+px.fc||0),b.vehicles||0,b.motos||0,b.groupFee||0,b.entryTotal||0,b.vehicleTotal||0,b.total||0,bkvSt(b),(CH.find(x=>x[0]===b.payChannel)||[,''])[1],b.paidConfirmedAt||'',bkvGN(b),b.refund?b.refund.amt:'',b.promo?.name||'',b.checked?`${fmtDT(b.checked.at)} · ${b.checked.byName}`:'']}))}
+  dlCSV(`backup-${d}-bookings.csv`,['รหัส','จองเมื่อ','วันเดิน','เวลา','ชื่อ','โทร','อีเมล','คน','คนไทย','ต่างชาติ','รถยนต์','จักรยานยนต์','ค่าบริการกลุ่ม','ค่าเข้าอุทยาน','ค่ารถ','ค่ารถรับส่ง','ยอดรวม','สถานะ','ชำระผ่าน','ยืนยันรับเงิน','ไกด์','คืนเงิน','โปรโมชั่น','ผ่านการตรวจ'],
+   R.map(b=>{const px=b.pax||{};return [b.code,b.createdAt,b.date,b.time,b.name,b.phone,b.email||'',b.people,(+px.ta||0)+(+px.tc||0),(+px.fa||0)+(+px.fc||0),b.vehicles||0,b.motos||0,b.groupFee||0,b.entryTotal||0,b.vehicleTotal||0,+b.shuttleTotal||0,b.total||0,bkvSt(b),(CH.find(x=>x[0]===b.payChannel)||[,''])[1],b.paidConfirmedAt||'',bkvGN(b),b.refund?b.refund.amt:'',b.promo?.name||'',b.checked?`${fmtDT(b.checked.at)} · ${b.checked.byName}`:'']}))}
 function resetCard(){if(me()?.role!=='superadmin')return '';const others=DB.users.filter(u=>u.id!==me().id&&u.role!=='guide').length,P=RST.parts;
   const opt=(k,l,d)=>`<label style="display:flex;gap:10px;align-items:flex-start;margin:8px 0;cursor:pointer"><input type="checkbox" style="width:auto;margin-top:4px" data-act="rstp" data-k="${k}"${P[k]?' checked':''}><span><b>${l}</b><br><span class="sm mut">${d}</span></span></label>`;
   return `<div class="card" style="margin-top:16px;border-color:#f0c9c4"><h3 class="sh" style="margin:0 0 8px"><span class="i">🧹</span><span>ล้างข้อมูลเพื่อเริ่มใหม่<small>เฉพาะผู้ดูแลระบบสูงสุด · ล้างแล้วกู้คืนไม่ได้</small></span></h3>
@@ -1669,6 +1696,7 @@ function receiptDoc(b,R){R=R||{};const rows=[['ค่าบริการนำ
   PAX.forEach(([k,l])=>{const q=b.pax?.[k];if(q){const rate=b.entryRates?.[k]??(q?Math.round((b.entryTotal||0)/(b.people||1)):0);rows.push([`ค่าเข้าพื้นที่อุทยาน ${l}`,q,rate])}});
   if(b.vehicles)rows.push(['ค่ารถยนต์เข้าอุทยาน (คัน)',b.vehicles,b.vehicleFee||Math.round(((b.vehicleTotal||0)-(b.motos||0)*(b.motoFee||0))/b.vehicles)]);
   if(b.motos)rows.push(['ค่ารถจักรยานยนต์เข้าอุทยาน (คัน)',b.motos,b.motoFee||20]);
+  if(+b.shuttleTotal)rows.push(['ค่ารถรับส่ง (คน)',b.people,+b.shuttleFee||Math.round(b.shuttleTotal/(b.people||1))]);
   if(b.payFee)rows.push(['ค่าธรรมเนียม PayPal',1,b.payFee]);
   const total=rows.reduce((a,r)=>a+r[1]*r[2],0),ch=(CH.find(x=>x[0]===b.payChannel)||[,'-'])[1],paid=b.paidConfirmedAt?fmtDate(b.paidConfirmedAt.slice(0,10)):fmtDate(today());
   return `<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>ใบเสร็จรับเงิน ${b.code}</title>
@@ -1711,6 +1739,9 @@ function pSettings(){setTimeout(updSplit,0);const s=DB.settings,sp=s.split,sumSp
   <div class="card">${H('🎫','ค่าเข้าอุทยาน','ปรับให้ตรงกับอัตราจริงของอุทยาน')}
    <div class="g" style="--c:4">${F('er_ta','คนไทย',s.entryRates.ta,'บาท/คน')}${F('er_fa','ชาวต่างชาติ',s.entryRates.fa,'บาท/คน')}${F('vehicleFee','รถยนต์',s.vehicleFee??30,'บาท/คัน')}${F('motoFee','รถจักรยานยนต์',s.motoFee??20,'บาท/คัน')}</div>
    <input type="hidden" name="er_tc" value="${esc(s.entryRates.tc??0)}"><input type="hidden" name="er_fc" value="${esc(s.entryRates.fc??0)}"></div>
+  <div class="card">${H('🚐','ค่ารถรับส่ง','คิดต่อคน ทุกคนในการจอง · บวกเข้ายอดจอง')}
+   <div class="g" style="--c:4">${F('shuttleFee','ค่ารถรับส่ง',s.shuttleFee??40,'บาท/คน',{hint:'มีผลกับการจองใหม่ — การจองเดิมใช้ราคาตอนจอง · ใส่ 0 = ไม่เก็บ'})}</div>
+   <p class="sm mut" style="margin:6px 0 0">เงินส่วนนี้แยกเป็น “ค้างจ่ายค่ารถรับส่ง” เมื่อจบงาน (รวมลูกค้าไม่มา/ยกเลิกไม่คืนเงิน) · ยืนยันจ่ายที่หน้า 🏦 เบิกจ่าย · บัญชีผู้รับเงินตั้งที่ 🏘️ บัญชีหมู่บ้าน/รถรับส่ง</p></div>
   <div class="card" id="spcard">${H('🧮','การแบ่งสัดส่วนค่าบริการต่อกลุ่ม','รวมกันต้องเท่ากับค่าบริการต่อกลุ่ม')}
    <div class="g" style="--c:3">${F('sp_guide','<i class="dot" style="background:var(--g)"></i>ค่าไกด์',sp.guide,'บาท')}${F('sp_village','<i class="dot" style="background:#e0a33a"></i>ส่วนกลางหมู่บ้าน',sp.village,'บาท')}${F('sp_park','<i class="dot" style="background:#4f86c6"></i>ค่าอุทยาน',sp.park,'บาท')}</div>
    <div class="spbar" id="spbar"></div><div class="sm" id="spsum"></div><div id="spfix"></div></div>
@@ -1745,7 +1776,7 @@ function pSettings(){setTimeout(updSplit,0);const s=DB.settings,sp=s.split,sumSp
     <td>${x.active?badge(['ปิดรับจอง','b-red']):badge(['ไม่ใช้งาน','b-gray'])}</td><td>${hit.length?`<span style="color:var(--warn)">${hit.length} รายการ</span><div class="sm mut">${hit.slice(0,4).map(b=>b.code).join(', ')}${hit.length>4?' …':''} — เลื่อนวันหรือติดต่อลูกค้า</div>`:'<span class="mut">-</span>'}</td>
     <td style="white-space:nowrap"><button class="btn ghost sm" data-act="seasontoggle" data-id="${x.id}">${x.active?'ปิดใช้':'เปิดใช้'}</button> <button class="btn ghost sm" data-act="seasonform" data-id="${x.id}">แก้ไข</button> <button class="btn ghost sm" data-act="seasondel" data-id="${x.id}">ลบ</button></td></tr>`}).join('')}</table></div>`:'<div class="empty">ยังไม่มีช่วงปิด — เปิดรับจองตลอดปี</div>'}</div>${resetCard()}`;
 }
-const AUL={checkin:'ผ่านการตรวจ',promo:'โปรโมชั่นเดินฟรี',reset:'ล้างข้อมูล',acct:'บัญชี/สมุดรายวัน',refund:'คืนเงินลูกค้า',login:'เข้าสู่ระบบ',content:'เนื้อหาเว็บไซต์',noshow:'ลูกค้าไม่มา',paidcancel:'ลูกค้ายกเลิก',reschedule:'เลื่อนวัน',decline:'ไกด์แจ้งไม่ว่าง',unavail:'แจ้งไกด์ไม่ว่าง',confirm_payment:'ยืนยันรับเงิน',assign:'มอบหมายไกด์',cancel:'ยกเลิกการจอง',trip_start:'เริ่มเดินทาง',trip_end:'สิ้นสุดเดินทาง',payout_confirm:'ยืนยันจ่ายไกด์',payout_village:'ยืนยันโอนหมู่บ้าน',payout_undo:'ยกเลิกยืนยันจ่าย',guide:'ข้อมูลไกด์',user:'ผู้ใช้',settings:'ตั้งค่า'};
+const AUL={checkin:'ผ่านการตรวจ',promo:'โปรโมชั่นเดินฟรี',reset:'ล้างข้อมูล',acct:'บัญชี/สมุดรายวัน',refund:'คืนเงินลูกค้า',login:'เข้าสู่ระบบ',content:'เนื้อหาเว็บไซต์',noshow:'ลูกค้าไม่มา',paidcancel:'ลูกค้ายกเลิก',reschedule:'เลื่อนวัน',decline:'ไกด์แจ้งไม่ว่าง',unavail:'แจ้งไกด์ไม่ว่าง',confirm_payment:'ยืนยันรับเงิน',assign:'มอบหมายไกด์',cancel:'ยกเลิกการจอง',trip_start:'เริ่มเดินทาง',trip_end:'สิ้นสุดเดินทาง',payout_confirm:'ยืนยันจ่ายไกด์',payout_village:'ยืนยันโอนหมู่บ้าน',payout_shuttle:'ยืนยันจ่ายค่ารถรับส่ง',payout_undo:'ยกเลิกยืนยันจ่าย',guide:'ข้อมูลไกด์',user:'ผู้ใช้',settings:'ตั้งค่า'};
 const CH=[['promptpay','พร้อมเพย์','📱'],['bank','โอนเข้าบัญชีธนาคาร','🏦'],['paypal','PayPal','🅿️'],['alipay','Alipay','🅰️'],['truemoney','TrueMoney Wallet','🟠']];
 const chOn=()=>CH.filter(([k])=>PUB.settings.channels[k]?.on);
 let chImgDraft={};
@@ -1930,7 +1961,7 @@ const ACT={
   receipt:el=>{const b=byId(el.dataset.id);openReceipt(b,DB.settings.receipt)},
   custreceipt:()=>{const b=VB?.booking||checkResult?.booking;if(b&&b.status==='paid'&&!b.promo)openReceipt(b,PUB.settings.receipt)},
   rcptpreview:()=>{const f=document.querySelector('form[data-form=receipt]'),fd=Object.fromEntries(new FormData(f));const R={...fd,image:rcptImg??(DB.settings.receipt||{}).image};
-    openReceipt({code:'PG0000',name:'ตัวอย่าง ลูกค้า',phone:'0812345678',date:addDays(today(),3),time:'08:00',people:3,pax:{ta:2,fa:1},entryRates:DB.settings.entryRates,groupFee:DB.settings.groupFee,entryTotal:DB.settings.entryRates.ta*2+DB.settings.entryRates.fa,vehicles:1,vehicleFee:DB.settings.vehicleFee??30,motos:1,motoFee:DB.settings.motoFee??20,vehicleTotal:(DB.settings.vehicleFee??30)+(DB.settings.motoFee??20),payChannel:'promptpay',paidConfirmedAt:new Date().toISOString()},R)},
+    openReceipt({code:'PG0000',name:'ตัวอย่าง ลูกค้า',phone:'0812345678',date:addDays(today(),3),time:'08:00',people:3,pax:{ta:2,fa:1},entryRates:DB.settings.entryRates,groupFee:DB.settings.groupFee,entryTotal:DB.settings.entryRates.ta*2+DB.settings.entryRates.fa,vehicles:1,vehicleFee:DB.settings.vehicleFee??30,motos:1,motoFee:DB.settings.motoFee??20,vehicleTotal:(DB.settings.vehicleFee??30)+(DB.settings.motoFee??20),shuttleFee:+(DB.settings.shuttleFee??40),shuttleTotal:3*(+(DB.settings.shuttleFee??40)),payChannel:'promptpay',paidConfirmedAt:new Date().toISOString()},R)},
   rcptimgdel:()=>{rcptImg='';setRcptBox()},
   rcptuselogo:()=>{rcptImg=PUB.site.logo;setRcptBox()},
   linkqr:el=>lineLinkModal(el.dataset.id),
@@ -1938,26 +1969,27 @@ const ACT={
   notifyall:async()=>{const L=upList().filter(b=>b.status==='paid'&&!['completed','noshow','paidcancel'].includes(b.trip));if(!L.length)return toast('ไม่มีงานที่แจ้งได้');
     const G=[...new Set(L.flatMap(b=>gIds(b).map(id=>gName(DB,id))))];if(await confirmBox('แจ้งเตือนไกด์ทุกคน',`ส่ง LINE + อีเมล แจ้งงานในช่วงที่แสดง <b>${L.length} งาน</b> ถึงไกด์ ${G.length} คน (${esc(G.join(', '))}) พร้อมลิงก์เข้าระบบไกด์`,'ส่งแจ้งเตือน'))call('notifyJobs',{ids:L.map(b=>b.id)})},
   reloaddata:async(el,e)=>{if(DIRTY&&!await confirmBox('โหลดข้อมูลล่าสุด','มีข้อมูลที่กรอกไว้แต่ยังไม่บันทึก ถ้าโหลดใหม่ข้อมูลนั้นจะหาย','โหลดใหม่'))return;DIRTY=false;await loadAdmin();await loadPub();render();toast('อัปเดตข้อมูลล่าสุดแล้ว')},
-  paycsv:()=>{const {L,V,lab}=payData(),va=DB.settings.villageAcct||{};const head=['วันที่','เวลา','รหัสจอง','ผู้รับเงิน','ธนาคาร','เลขที่บัญชี','เบอร์โทร','สถานะการเดินทาง','เริ่ม','สิ้นสุด','ยอด','สถานะจ่าย','ผู้ยืนยันจ่าย','เวลาจ่าย','เลขอ้างอิง'];
-    const rows=V.map(r=>[r.from===r.to?r.from:r.from+' ถึง '+r.to,'',r.codes.join(' '),'บัญชีหมู่บ้าน'+(va.accountName?' ('+va.accountName+')':''),va.bankName||'',va.accountNo||'','',`ส่วนกลางหมู่บ้าน ${r.n} กลุ่ม`,'','',r.amt,r.paid?'โอนแล้ว':'รอโอน',r.paidByName||'',r.paidAt?fmtDT(r.paidAt):'',r.ref||'']).concat(L.map(b=>{const g=gObj(DB,b._gid)||{};return [b.date,b.time,b.code,`${g.firstName||''} ${g.lastName||''}`.trim()+(needG(b)>1?(b._slot===2?' (ไกด์คนที่ 2)':' (ไกด์หลัก)'):''),g.bankName||'',g.accountNo||'',g.phone||'',({completed:'เดินเสร็จ',noshow:'ลูกค้าไม่มา',paidcancel:'ลูกค้ายกเลิก'}[b.trip]||b.trip),b.startedAt?fmtDT(b.startedAt):'',b.endedAt?fmtDT(b.endedAt):'',b._amt,b._po.paid?'จ่ายแล้ว':'รอจ่าย',b._po.paidByName||'',b._po.paidAt?fmtDT(b._po.paidAt):'',b._po.ref||'']}));
-    rows.push(['รวม','','','','','','','','','',L.reduce((a,b)=>a+b._amt,0)+V.reduce((a,r)=>a+r.amt,0),'','','','']);
+  paycsv:()=>{const {L,V,SR,lab}=payData(),va=DB.settings.villageAcct||{},sa=DB.settings.shuttleAcct||{};const head=['วันที่','เวลา','รหัสจอง','ผู้รับเงิน','ธนาคาร','เลขที่บัญชี','เบอร์โทร','สถานะการเดินทาง','เริ่ม','สิ้นสุด','ยอด','สถานะจ่าย','ผู้ยืนยันจ่าย','เวลาจ่าย','เลขอ้างอิง'];
+    const rows=V.map(r=>[r.from===r.to?r.from:r.from+' ถึง '+r.to,'',r.codes.join(' '),'บัญชีหมู่บ้าน'+(va.accountName?' ('+va.accountName+')':''),va.bankName||'',va.accountNo||'','',`ส่วนกลางหมู่บ้าน ${r.n} กลุ่ม`,'','',r.amt,r.paid?'โอนแล้ว':'รอโอน',r.paidByName||'',r.paidAt?fmtDT(r.paidAt):'',r.ref||'']).concat(SR.map(r=>[r.from===r.to?r.from:r.from+' ถึง '+r.to,'',r.codes.join(' '),'ค่ารถรับส่ง'+(sa.accountName?' ('+sa.accountName+')':''),sa.bankName||'',sa.accountNo||'','',`รถรับส่ง ${r.ppl} คน ${r.n} กลุ่ม`,'','',r.amt,r.paid?'จ่ายแล้ว':'รอจ่าย',r.paidByName||'',r.paidAt?fmtDT(r.paidAt):'',r.ref||''])).concat(L.map(b=>{const g=gObj(DB,b._gid)||{};return [b.date,b.time,b.code,`${g.firstName||''} ${g.lastName||''}`.trim()+(needG(b)>1?(b._slot===2?' (ไกด์คนที่ 2)':' (ไกด์หลัก)'):''),g.bankName||'',g.accountNo||'',g.phone||'',({completed:'เดินเสร็จ',noshow:'ลูกค้าไม่มา',paidcancel:'ลูกค้ายกเลิก'}[b.trip]||b.trip),b.startedAt?fmtDT(b.startedAt):'',b.endedAt?fmtDT(b.endedAt):'',b._amt,b._po.paid?'จ่ายแล้ว':'รอจ่าย',b._po.paidByName||'',b._po.paidAt?fmtDT(b._po.paidAt):'',b._po.ref||'']}));
+    rows.push(['รวม','','','','','','','','','',L.reduce((a,b)=>a+b._amt,0)+V.reduce((a,r)=>a+r.amt,0)+SR.reduce((a,r)=>a+r.amt,0),'','','','']);
     const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
     const blob=new Blob(['﻿'+[head,...rows].map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`phangam-guide-payout-${lab.file}-${today()}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast('ดาวน์โหลด CSV แล้ว')},
-  paypdf:()=>{const {L,V,lab}=payData(),va=DB.settings.villageAcct||{},w=window.open('','_blank');if(!w)return toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต pop-up');
-    const vtot=V.reduce((a,r)=>a+r.amt,0),tot=L.reduce((a,b)=>a+b._amt,0)+vtot,by={};L.forEach(b=>{const k=b._gid;by[k]=by[k]||{n:0,s:0};by[k].n++;by[k].s+=b._amt});
+  paypdf:()=>{const {L,V,SR,lab}=payData(),va=DB.settings.villageAcct||{},sa=DB.settings.shuttleAcct||{},w=window.open('','_blank');if(!w)return toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต pop-up');
+    const vtot=V.reduce((a,r)=>a+r.amt,0),stot=SR.reduce((a,r)=>a+r.amt,0),tot=L.reduce((a,b)=>a+b._amt,0)+vtot+stot,by={};L.forEach(b=>{const k=b._gid;by[k]=by[k]||{n:0,s:0};by[k].n++;by[k].s+=b._amt});
     const R=DB.settings.receipt||{};
     const vtr=V.map(r=>`<tr style="background:#f2f8f4"><td>${vRange(r)}<div class="m">${r.n} กลุ่ม: ${esc(r.codes.join(', '))}</div></td><td><b>บัญชีหมู่บ้าน</b>${va.accountName?'<div class="m">'+esc(va.accountName)+'</div>':''}</td><td>${va.accountNo?esc(va.bankName||'')+'<br><b>'+esc(va.accountNo)+'</b>':'<span style="color:#b42318">ยังไม่ได้ตั้งค่าบัญชี</span>'}</td><td>ส่วนกลางหมู่บ้าน</td><td class="n">${baht(r.amt)}</td><td>${r.paid?`โอนแล้ว<div class="m">${esc(r.paidByName||'')} · ${fmtDT(r.paidAt)}${r.ref?' · '+esc(r.ref):''}</div>`:'รอโอน'}</td></tr>`).join('');
-    const tr=vtr+L.map(b=>{const g=gObj(DB,b._gid)||{};return `<tr><td>${fmtDateS(b.date)} ${b.time}<div class="m">${b.code}</div></td><td>${esc((g.firstName||'')+' '+(g.lastName||''))}${needG(b)>1?`<div class="m">${b._slot===2?'ไกด์คนที่ 2':'ไกด์หลัก'}</div>`:''}</td><td>${g.accountNo?esc(g.bankName||'')+'<br><b>'+esc(g.accountNo)+'</b>':'<span style="color:#b42318">ไม่มีเลขบัญชี</span>'}</td><td>${({completed:'เดินเสร็จ',noshow:'ลูกค้าไม่มา',paidcancel:'ลูกค้ายกเลิก'}[b.trip]||'')}</td><td class="n">${baht(b._amt)}</td><td>${b._po.paid?`จ่ายแล้ว<div class="m">${esc(b._po.paidByName||'')} · ${fmtDT(b._po.paidAt)}${b._po.ref?' · '+esc(b._po.ref):''}</div>`:'รอจ่าย'}</td></tr>`}).join('')||'<tr><td colspan="6" style="text-align:center;color:#888">ไม่มีรายการ</td></tr>';
-    w.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>รายงานเบิกจ่ายค่าไกด์และหมู่บ้าน ${lab.text}</title><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
+    const str=SR.map(r=>`<tr style="background:#f3f6fb"><td>${vRange(r)}<div class="m">${r.n} กลุ่ม: ${esc(r.codes.join(', '))}</div></td><td><b>ค่ารถรับส่ง</b>${sa.accountName?'<div class="m">'+esc(sa.accountName)+'</div>':''}</td><td>${sa.accountNo?esc(sa.bankName||'')+'<br><b>'+esc(sa.accountNo)+'</b>':'<span class="m">ไม่มีบัญชี (เงินสด)</span>'}</td><td>รถรับส่ง ${r.ppl} คน</td><td class="n">${baht(r.amt)}</td><td>${r.paid?`จ่ายแล้ว<div class="m">${esc(r.paidByName||'')} · ${fmtDT(r.paidAt)}${r.ref?' · '+esc(r.ref):''}</div>`:'รอจ่าย'}</td></tr>`).join('');
+    const tr=vtr+str+L.map(b=>{const g=gObj(DB,b._gid)||{};return `<tr><td>${fmtDateS(b.date)} ${b.time}<div class="m">${b.code}</div></td><td>${esc((g.firstName||'')+' '+(g.lastName||''))}${needG(b)>1?`<div class="m">${b._slot===2?'ไกด์คนที่ 2':'ไกด์หลัก'}</div>`:''}</td><td>${g.accountNo?esc(g.bankName||'')+'<br><b>'+esc(g.accountNo)+'</b>':'<span style="color:#b42318">ไม่มีเลขบัญชี</span>'}</td><td>${({completed:'เดินเสร็จ',noshow:'ลูกค้าไม่มา',paidcancel:'ลูกค้ายกเลิก'}[b.trip]||'')}</td><td class="n">${baht(b._amt)}</td><td>${b._po.paid?`จ่ายแล้ว<div class="m">${esc(b._po.paidByName||'')} · ${fmtDT(b._po.paidAt)}${b._po.ref?' · '+esc(b._po.ref):''}</div>`:'รอจ่าย'}</td></tr>`}).join('')||'<tr><td colspan="6" style="text-align:center;color:#888">ไม่มีรายการ</td></tr>';
+    w.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>รายงานเบิกจ่ายค่าไกด์ หมู่บ้าน และรถรับส่ง ${lab.text}</title><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
 <style>@page{size:A4 landscape;margin:12mm}body{font-family:'IBM Plex Sans Thai',sans-serif;color:#1f2937;font-size:12px;margin:0}h1{font-size:20px;margin:0;color:#1f5c40}.sub{color:#6b7280;margin:2px 0 12px}
 .sum{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}.sum div{border:1px solid #d9e2dc;border-radius:8px;padding:6px 10px}.sum b{font-size:15px}
 table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1px solid #e5e7eb;text-align:left;vertical-align:top}th{background:#eef4f0}.n{text-align:right}.m{color:#6b7280;font-size:10.5px}tfoot td{font-weight:700;border-top:2px solid #1f5c40}
 .sign{display:flex;justify-content:space-around;margin-top:40px}.sign div{width:220px;text-align:center;border-top:1px dotted #6b7280;padding-top:6px;color:#4b5563}
 .bar{margin:0 0 12px}.bar button{font:inherit;padding:6px 14px;border-radius:8px;border:0;background:#1f5c40;color:#fff;cursor:pointer}@media print{.bar{display:none}}@media screen{body{padding:18px;max-width:1200px;margin:auto}}</style></head><body>
 <div class="bar"><button onclick="print()">🖨 พิมพ์ / บันทึกเป็น PDF</button></div>
-<h1>รายงานเบิกจ่ายค่าไกด์และหมู่บ้าน — ${esc(R.name||'ผาแง่ม Trail')}</h1><div class="sub">${lab.text} · ${L.length+V.length} รายการ · รวม ${baht(tot)} · ออกรายงาน ${new Date().toLocaleString('th-TH')} โดย ${esc(me()?.name||'')}</div>
-<div class="sum">${vtot?`<div>บัญชีหมู่บ้าน<br><b>${baht(vtot)}</b> <span class="m">(${V.reduce((a,r)=>a+r.n,0)} กลุ่ม)</span></div>`:''}${Object.entries(by).map(([id,v])=>`<div>${esc(gName(DB,id))}<br><b>${baht(v.s)}</b> <span class="m">(${v.n} งาน)</span></div>`).join('')}</div>
+<h1>รายงานเบิกจ่ายค่าไกด์ หมู่บ้าน และรถรับส่ง — ${esc(R.name||'ผาแง่ม Trail')}</h1><div class="sub">${lab.text} · ${L.length+V.length+SR.length} รายการ · รวม ${baht(tot)} · ออกรายงาน ${new Date().toLocaleString('th-TH')} โดย ${esc(me()?.name||'')}</div>
+<div class="sum">${vtot?`<div>บัญชีหมู่บ้าน<br><b>${baht(vtot)}</b> <span class="m">(${V.reduce((a,r)=>a+r.n,0)} กลุ่ม)</span></div>`:''}${stot?`<div>ค่ารถรับส่ง<br><b>${baht(stot)}</b> <span class="m">(${SR.reduce((a,r)=>a+r.ppl,0)} คน)</span></div>`:''}${Object.entries(by).map(([id,v])=>`<div>${esc(gName(DB,id))}<br><b>${baht(v.s)}</b> <span class="m">(${v.n} งาน)</span></div>`).join('')}</div>
 <table><thead><tr><th>วันที่/รหัส</th><th>ผู้รับเงิน</th><th>ธนาคาร / เลขที่บัญชี</th><th>ประเภท</th><th class="n">ยอด</th><th>สถานะจ่าย</th></tr></thead><tbody>${tr}</tbody><tfoot><tr><td colspan="4">รวม</td><td class="n">${baht(tot)}</td><td></td></tr></tfoot></table>
 <div class="sign"><div>ผู้จัดทำ</div><div>ผู้อนุมัติ</div></div>
 <script>document.fonts&&document.fonts.ready.then(()=>setTimeout(()=>print(),300))<\/script></body></html>`);w.document.close()},
@@ -2093,6 +2125,11 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
     const r=await confirmBox('ยืนยันโอนเงินให้หมู่บ้าน',`<dl class="kv"><dt>บัญชี</dt><dd>${esc(v.bankName)} ${esc(v.accountNo)}<br>${esc(v.accountName)}</dd><dt>งาน</dt><dd>${r0.n} กลุ่ม · เดิน ${vRange(r0)}</dd><dt>ยอด</dt><dd><b>${baht(r0.amt)}</b></dd></dl>
       <div class="field" style="margin-top:10px"><label>เลขอ้างอิงการโอน (ถ้ามี)</label><input name="ref"></div><p class="sm mut">ระบบจะบันทึกว่าคุณ (${esc(me().name)}) เป็นผู้กดยืนยัน</p>`,'ยืนยันโอนแล้ว');
     if(!r)return;call('payVillage',{ids:r0.L.map(b=>b.id),ref:r===true?'':r})},
+  payshut:async()=>{const r0=shRows('unpaid')[0],v=DB.settings.shuttleAcct||{};if(!r0)return toast('ไม่มียอดค้างจ่าย');
+    const r=await confirmBox('ยืนยันจ่ายค่ารถรับส่ง',`<dl class="kv"><dt>ผู้รับเงิน</dt><dd>${v.accountNo?`${esc(v.bankName)} ${esc(v.accountNo)}<br>${esc(v.accountName)}`:`${esc(v.accountName||'')} <span class="sm mut">(ไม่มีบัญชี — เงินสด)</span>`}</dd><dt>งาน</dt><dd>${r0.n} กลุ่ม · ${r0.ppl} คน · เดิน ${vRange(r0)}</dd><dt>ยอด</dt><dd><b>${baht(r0.amt)}</b></dd></dl>
+      <div class="field" style="margin-top:10px"><label>เลขอ้างอิงการโอน / หมายเหตุ (ถ้ามี)</label><input name="ref"></div><p class="sm mut">ระบบจะบันทึกว่าคุณ (${esc(me().name)}) เป็นผู้กดยืนยัน</p>`,'ยืนยันจ่ายแล้ว');
+    if(!r)return;call('payShuttle',{ids:r0.L.map(b=>b.id),total:r0.amt,ref:r===true?'':r})},
+  payshutundo:async el=>{if(!await confirmBox('ยกเลิกการยืนยันจ่ายค่ารถรับส่ง?','รายการจะกลับไปเป็น “รอจ่าย” และถูกบันทึกใน log','ยกเลิกการยืนยัน','red'))return;call('payShuttleUndo',{batch:el.dataset.b})},
   payvilundo:async el=>{if(!await confirmBox('ยกเลิกการยืนยันโอนหมู่บ้าน?','รายการจะกลับไปเป็น “รอโอน” และถูกบันทึกใน log','ยกเลิกการยืนยัน','red'))return;call('payVillageUndo',{batch:el.dataset.b})},
   payundo:async el=>{const b=byId(el.dataset.id),sl=+el.dataset.slot||1;if(!await confirmBox('ยกเลิกการยืนยันจ่าย?',`${b.code}${needG(b)>1?` (${sl===2?'ไกด์คนที่ 2':'ไกด์หลัก'})`:''} — จะถูกบันทึกใน log`,'ยกเลิกการยืนยัน','red'))return;call('payUndo',{id:b.id,slot:sl})},
   guideform:el=>openModal(guideFormHTML(el.dataset.id&&gObj(DB,el.dataset.id),el.dataset.res==='1')),
@@ -2146,31 +2183,31 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
     <div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ยกเลิก</button><button class="btn red" type="submit">บันทึกไม่ว่าง</button></div></form>`)},
   unavaildel:async el=>{const u=DB.unavail.find(x=>x.id===el.dataset.id);if(!await confirmBox('ลบวันไม่ว่าง?',`${esc(gName(DB,u.guideId))} · ${fmtDate(u.date)}<br><span class="sm mut">ลำดับคิวจะไม่ถูกย้ายกลับ (ปรับเองได้ด้วยปุ่ม ▲▼)</span>`,'ลบ','red'))return;call('unavailDel',{id:u.id})},
   userform:el=>openModal(userFormHTML(el.dataset.id&&DB.users.find(u=>u.id===el.dataset.id))),
-  acccsv:()=>{const {L,label}=accData();const head=['วันที่','รหัส','ไกด์','คน','ค่าไกด์','ส่วนกลางหมู่บ้าน','อุทยาน','ค่าเข้าอุทยาน','รถยนต์ (คัน)','จักรยานยนต์ (คัน)','ค่ารถ','รวม'];
-    const rows=L.map(b=>[b.date,b.code,gNames(DB,b),b.people,gTotal(b),b.split.village,b.split.park,b.entryTotal,b.vehicles||0,b.motos||0,b.vehicleTotal||0,b.total]);
-    const S=i=>rows.reduce((a,r)=>a+(+r[i]||0),0);rows.push(['รวม','','',S(3),S(4),S(5),S(6),S(7),S(8),S(9),S(10),S(11)]);
+  acccsv:()=>{const {L,label}=accData();const head=['วันที่','รหัส','ไกด์','คน','ค่าไกด์','ส่วนกลางหมู่บ้าน','อุทยาน','ค่าเข้าอุทยาน','รถยนต์ (คัน)','จักรยานยนต์ (คัน)','ค่ารถ','ค่ารถรับส่ง','รวม'];
+    const rows=L.map(b=>[b.date,b.code,gNames(DB,b),b.people,gTotal(b),b.split.village,b.split.park,b.entryTotal,b.vehicles||0,b.motos||0,b.vehicleTotal||0,+b.shuttleTotal||0,b.total]);
+    const S=i=>rows.reduce((a,r)=>a+(+r[i]||0),0);rows.push(['รวม','','',S(3),S(4),S(5),S(6),S(7),S(8),S(9),S(10),S(11),S(12)]);
     const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
     const blob=new Blob(['﻿'+[head,...rows].map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`phangam-income-${label.file}.csv`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast('ดาวน์โหลด CSV แล้ว')},
   accpdf:()=>{const {L,label}=accData(),w=window.open('','_blank');if(!w)return toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ กรุณาอนุญาต pop-up');
-    const sum=f=>L.reduce((a,b)=>a+f(b),0),G=sum(gTotal),V=sum(b=>b.split.village),P=sum(b=>b.split.park),E=sum(b=>b.entryTotal),VH=sum(b=>b.vehicleTotal||0),gPaid=gPaidOf(L);
-    const tr=L.map(b=>`<tr><td>${fmtDateS(b.date)}</td><td>${b.code}</td><td>${esc(gNames(DB,b))}</td><td class="n">${b.people}</td><td class="n">${baht(gTotal(b))}</td><td class="n">${baht(b.split.village)}</td><td class="n">${baht(b.split.park)}</td><td class="n">${baht(b.entryTotal)}</td><td class="n">${baht(b.vehicleTotal||0)}</td><td class="n"><b>${baht(b.total)}</b></td></tr>`).join('')||'<tr><td colspan="10" style="text-align:center;color:#888">ไม่มีรายการในช่วงนี้</td></tr>';
+    const sum=f=>L.reduce((a,b)=>a+f(b),0),G=sum(gTotal),V=sum(b=>b.split.village),P=sum(b=>b.split.park),E=sum(b=>b.entryTotal),VH=sum(b=>b.vehicleTotal||0),SH=sum(b=>+b.shuttleTotal||0),gPaid=gPaidOf(L);
+    const tr=L.map(b=>`<tr><td>${fmtDateS(b.date)}</td><td>${b.code}</td><td>${esc(gNames(DB,b))}</td><td class="n">${b.people}</td><td class="n">${baht(gTotal(b))}</td><td class="n">${baht(b.split.village)}</td><td class="n">${baht(b.split.park)}</td><td class="n">${baht(b.entryTotal)}</td><td class="n">${baht(b.vehicleTotal||0)}</td><td class="n">${baht(+b.shuttleTotal||0)}</td><td class="n"><b>${baht(b.total)}</b></td></tr>`).join('')||'<tr><td colspan="11" style="text-align:center;color:#888">ไม่มีรายการในช่วงนี้</td></tr>';
     w.document.write(`<!DOCTYPE html><html lang="th"><head><meta charset="utf-8"><title>รายงานบัญชีรายรับ ผาแง่ม ${label.text}</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;600;700&display=swap" rel="stylesheet">
 <style>@page{size:A4 landscape;margin:12mm}body{font-family:'IBM Plex Sans Thai',sans-serif;color:#1f2937;font-size:12px;margin:0}h1{font-size:20px;margin:0;color:#1f5c40}.sub{color:#6b7280;margin:2px 0 14px}
-.cards{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-bottom:14px}.c{border:1px solid #d9e2dc;border-radius:8px;padding:8px 10px}.c .k{color:#6b7280;font-size:11px}.c .v{font-size:17px;font-weight:700}.c .s{font-size:10px;color:#6b7280}
+.cards{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:14px}.c{border:1px solid #d9e2dc;border-radius:8px;padding:8px 10px}.c .k{color:#6b7280;font-size:11px}.c .v{font-size:17px;font-weight:700}.c .s{font-size:10px;color:#6b7280}
 table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1px solid #e5e7eb;text-align:left}th{background:#eef4f0;font-weight:600}.n{text-align:right}tfoot td{font-weight:700;border-top:2px solid #1f5c40;background:#f6f8f6}
 .ft{margin-top:14px;color:#9ca3af;font-size:10px}.bar{margin:0 0 12px}.bar button{font:inherit;padding:6px 14px;border-radius:8px;border:0;background:#1f5c40;color:#fff;cursor:pointer}@media print{.bar{display:none}}@media screen{body{padding:18px;max-width:1200px;margin:auto}}</style></head><body>
 <div class="bar"><button onclick="print()">🖨 พิมพ์ / บันทึกเป็น PDF</button></div>
 <h1>รายงานบัญชีรายรับ — ผาแง่ม Trail</h1><div class="sub">ช่วง: ${label.text} · นับเฉพาะการจองที่ชำระแล้ว ตามวันเดินป่า · ${L.length} กลุ่ม ${sum(b=>b.people)} คน</div>
 <div class="cards"><div class="c"><div class="k">ส่วนของไกด์</div><div class="v">${baht(G)}</div><div class="s">จ่ายแล้ว ${baht(gPaid)} · ค้าง ${baht(G-gPaid)}</div></div>
 <div class="c"><div class="k">ส่วนกลางหมู่บ้าน</div><div class="v">${baht(V)}</div></div><div class="c"><div class="k">ส่วนของอุทยาน</div><div class="v">${baht(P)}</div></div>
-<div class="c"><div class="k">ค่าเข้าพื้นที่อุทยาน + ค่ารถ</div><div class="v">${baht(E+VH)}</div><div class="s">ค่าเข้า ${baht(E)} · ค่ารถ ${baht(VH)}</div></div><div class="c"><div class="k">รวมทั้งหมด</div><div class="v">${baht(G+V+P+E+VH)}</div></div></div>
-<table><thead><tr><th>วันที่</th><th>รหัส</th><th>ไกด์</th><th class="n">คน</th><th class="n">ไกด์</th><th class="n">ส่วนกลางหมู่บ้าน</th><th class="n">อุทยาน</th><th class="n">ค่าเข้าอุทยาน</th><th class="n">ค่ารถ</th><th class="n">รวม</th></tr></thead><tbody>${tr}</tbody>
-<tfoot><tr><td colspan="3">รวม</td><td class="n">${sum(b=>b.people)}</td><td class="n">${baht(G)}</td><td class="n">${baht(V)}</td><td class="n">${baht(P)}</td><td class="n">${baht(E)}</td><td class="n">${baht(VH)}</td><td class="n">${baht(G+V+P+E+VH)}</td></tr></tfoot></table>
+<div class="c"><div class="k">ค่าเข้าพื้นที่อุทยาน + ค่ารถ</div><div class="v">${baht(E+VH)}</div><div class="s">ค่าเข้า ${baht(E)} · ค่ารถ ${baht(VH)}</div></div><div class="c"><div class="k">ค่ารถรับส่ง</div><div class="v">${baht(SH)}</div></div><div class="c"><div class="k">รวมทั้งหมด</div><div class="v">${baht(G+V+P+E+VH+SH)}</div></div></div>
+<table><thead><tr><th>วันที่</th><th>รหัส</th><th>ไกด์</th><th class="n">คน</th><th class="n">ไกด์</th><th class="n">ส่วนกลางหมู่บ้าน</th><th class="n">อุทยาน</th><th class="n">ค่าเข้าอุทยาน</th><th class="n">ค่ารถ</th><th class="n">รถรับส่ง</th><th class="n">รวม</th></tr></thead><tbody>${tr}</tbody>
+<tfoot><tr><td colspan="3">รวม</td><td class="n">${sum(b=>b.people)}</td><td class="n">${baht(G)}</td><td class="n">${baht(V)}</td><td class="n">${baht(P)}</td><td class="n">${baht(E)}</td><td class="n">${baht(VH)}</td><td class="n">${baht(SH)}</td><td class="n">${baht(G+V+P+E+VH+SH)}</td></tr></tfoot></table>
 <div class="ft">ออกรายงานโดย ${esc(me()?.name||'')} · ${new Date().toLocaleString('th-TH')} · phangamtrail.com</div>
 <script>document.fonts&&document.fonts.ready.then(()=>setTimeout(()=>print(),300))<\/script></body></html>`);w.document.close()},
-  csv:()=>{const r=accRange(),L=DB.bookings.filter(b=>b.status==='paid'&&inR(b.date,r));const rows=[['date','code','guide','people','guide_fee','village','park','entry','cars','motorcycles','vehicle_fee','total'],...L.map(b=>[b.date,b.code,gNames(DB,b),b.people,gTotal(b),b.split.village,b.split.park,b.entryTotal,b.vehicles||0,b.motos||0,b.vehicleTotal||0,b.total])];
+  csv:()=>{const r=accRange(),L=DB.bookings.filter(b=>b.status==='paid'&&inR(b.date,r));const rows=[['date','code','guide','people','guide_fee','village','park','entry','cars','motorcycles','vehicle_fee','shuttle_fee','total'],...L.map(b=>[b.date,b.code,gNames(DB,b),b.people,gTotal(b),b.split.village,b.split.park,b.entryTotal,b.vehicles||0,b.motos||0,b.vehicleTotal||0,+b.shuttleTotal||0,b.total])];
     navigator.clipboard?.writeText(rows.map(r=>r.join(',')).join('\n')).then(()=>toast('คัดลอก CSV แล้ว วางใน Excel/Sheets ได้เลย'),()=>toast('คัดลอกไม่ได้'))},
 };
 Object.assign(ACT,ACCT_ACT,P2_ACT,RST_ACT,LNK_ACT);
@@ -2194,7 +2231,7 @@ function slipBoxHTML(b){const d=slipDraft&&slipDraft.code===b.code?slipDraft:nul
    <div class="row" style="gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap">${bad?'':`<button class="btn lg" data-act="sendslip"${d.scanning?' disabled':''}>📤 ${noqr?'ส่งให้เจ้าหน้าที่ตรวจ':'ส่งสลิป'}</button>`}<button class="btn ${bad?'':'ghost'}" data-act="slipchange">${bad?'เลือกรูปสลิปใหม่':'เปลี่ยนรูป'}</button></div></div>`}
 function setSlipBox(){const el=document.getElementById('slipbox');if(el&&VB)el.innerHTML=slipBoxHTML(VB.booking)}
 async function saveBookingImage(b){
-  const F=getComputedStyle(document.body).fontFamily||'sans-serif',W=1080,rows=[['รหัสการจอง',b.code],['วันที่',fmtDate(b.date)],...(b.promo?[['โปรโมชั่น',b.promo+' (ฟรี · ไม่มีไกด์)']]:[]),['เวลาออกเดินทาง',b.time+' น.'],['จำนวน',b.people+' คน'+(needG(b)>1?` · ไกด์ ${needG(b)} คน`:'')],['',paxText(b.pax||{})],['ผู้จอง',b.name],['เบอร์โทร',b.phone],...(b.email?[['อีเมล',b.email]]:[]),['ค่าบริการกลุ่ม',baht(b.groupFee)],...(b.extraGuideTotal?[['ค่าไกด์เพิ่ม',baht(b.extraGuideTotal)+' (ไกด์คนที่ 2)']]:[]),['ค่าเข้าอุทยาน',baht(b.entryTotal)],...(b.vehicles||b.motos?[['ค่ารถเข้าอุทยาน',baht(b.vehicleTotal)+` (${vehText(b)})`]]:[]),['ยอดรวม',baht(b.total)],['สถานะ',b.status==='paid'?'จองสำเร็จ (ชำระแล้ว)':b.status==='pending'&&partWait(b)?`ชำระบางส่วน ${baht(b.part?.paid??0)} — รอโอนเพิ่ม ${baht(b.part?.remain??0)}`:b.status==='pending'&&b.slip?'รอเจ้าหน้าที่ตรวจสอบสลิป':(ST[b.status]?.[0]||b.status)]];
+  const F=getComputedStyle(document.body).fontFamily||'sans-serif',W=1080,rows=[['รหัสการจอง',b.code],['วันที่',fmtDate(b.date)],...(b.promo?[['โปรโมชั่น',b.promo+' (ฟรี · ไม่มีไกด์)']]:[]),['เวลาออกเดินทาง',b.time+' น.'],['จำนวน',b.people+' คน'+(needG(b)>1?` · ไกด์ ${needG(b)} คน`:'')],['',paxText(b.pax||{})],['ผู้จอง',b.name],['เบอร์โทร',b.phone],...(b.email?[['อีเมล',b.email]]:[]),['ค่าบริการกลุ่ม',baht(b.groupFee)],...(b.extraGuideTotal?[['ค่าไกด์เพิ่ม',baht(b.extraGuideTotal)+' (ไกด์คนที่ 2)']]:[]),['ค่าเข้าอุทยาน',baht(b.entryTotal)],...(b.vehicles||b.motos?[['ค่ารถเข้าอุทยาน',baht(b.vehicleTotal)+` (${vehText(b)})`]]:[]),...(+b.shuttleTotal?[['ค่ารถรับส่ง',baht(b.shuttleTotal)+` (${baht(b.shuttleFee)} × ${b.people} คน)`]]:[]),['ยอดรวม',baht(b.total)],['สถานะ',b.status==='paid'?'จองสำเร็จ (ชำระแล้ว)':b.status==='pending'&&partWait(b)?`ชำระบางส่วน ${baht(b.part?.paid??0)} — รอโอนเพิ่ม ${baht(b.part?.remain??0)}`:b.status==='pending'&&b.slip?'รอเจ้าหน้าที่ตรวจสอบสลิป':(ST[b.status]?.[0]||b.status)]];
   const H=330+rows.length*76+230,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
   x.fillStyle='#f4f5f1';x.fillRect(0,0,W,H);x.fillStyle='#1f5c40';x.fillRect(0,0,W,210);
   x.fillStyle='#fff';x.font=`bold 64px ${F}`;x.fillText('ผาแง่ม Trail',60,105);x.font=`36px ${F}`;x.fillText('รายละเอียดการจองเดินป่า',60,165);
@@ -2348,6 +2385,7 @@ document.addEventListener('submit',async e=>{
   if(kind==='areopen'){if(await call('acctReopen',{ym:f.dataset.m,reason:fd.reason}))closeModal();return}
   if(kind==='lrev'){if(await call('acctReverse',{no:f.dataset.no,reason:fd.reason}))closeModal();return}
   if(kind==='village'){call('villageAcctSave',{bankName:fd.bankName,accountName:fd.accountName,accountNo:fd.accountNo});return}
+  if(kind==='shuttle'){call('shuttleAcctSave',{bankName:fd.bankName,accountName:fd.accountName,accountNo:fd.accountNo});return}
   }finally{if(btn&&document.body.contains(btn))btn.disabled=false}
 });
 window.addEventListener('hashchange',async()=>{const h=location.hash.slice(1);if(h.startsWith('admin')&&DB)await loadAdmin();render()});

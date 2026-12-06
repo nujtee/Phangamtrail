@@ -70,7 +70,7 @@ export function seedState() {
     settings: {
       groupFee: 1100, entryRates: { ta: 30, tc: 30, fa: 30, fc: 30 }, maxGroup: 6, payDeadlineMin: 30,
       maxPeoplePerDay: 0, maxGroupsPerSlot: 1, slot1: true, maxGroupsPerGuideDay: 1, minLead: { v: 12, u: 'h' }, seasons: [], promos: [],
-      slotStart: '06:00', slotEnd: '12:00', slotStep: 15, slotV2: true, tripHours: 3, bookAheadDays: 60, rules: '', vehicleFee: 30, motoFee: 20, lineLinkBy: 'both', lineOa: '',
+      slotStart: '06:00', slotEnd: '12:00', slotStep: 15, slotV2: true, tripHours: 3, bookAheadDays: 60, rules: '', vehicleFee: 30, motoFee: 20, shuttleFee: 40, lineLinkBy: 'both', lineOa: '',
       split: { guide: 700, village: 100, park: 300 }, extraGuideFee: 700, villageAcct: { bankName: '', accountName: '', accountNo: '' },
       channels: {
         bank: { on: false, mode: 'manual', bankName: '', accountName: '', accountNo: '' },
@@ -180,7 +180,7 @@ function promoConvert(db, pr) {
       b.refund = { amt: T, ...(P ? { base: P } : {}), keep: 'fund', keepAmt: 0, reason: `วันโปรโมชั่น "${pr.name}" — เดินฟรี ไม่มีไกด์`, to: '', st: 'pending', at: now, by: db.$actor.id, byName: db.$actor.name, auto: true, chk };
       rf++; rfAmt += T; notifyCustomer(db, b, 'promo_refund');
     } else { // ยังไม่จ่าย → ยืนยันฟรีทันที
-      Object.assign(b, { groupFee: 0, entryTotal: 0, vehicleFee: 0, motoFee: 0, vehicleTotal: 0, extraGuideFee: 0, extraGuideTotal: 0, total: 0, split: Object.fromEntries(Object.keys(b.split || {}).map(k => [k, 0])),
+      Object.assign(b, { groupFee: 0, entryTotal: 0, vehicleFee: 0, motoFee: 0, vehicleTotal: 0, shuttleFee: 0, shuttleTotal: 0, extraGuideFee: 0, extraGuideTotal: 0, total: 0, split: Object.fromEntries(Object.keys(b.split || {}).map(k => [k, 0])),
         status: 'paid', paidAmount: 0, payFee: 0, paidConfirmedBy: 'โปรโมชั่นเดินฟรี', paidConfirmedAt: now });
       notifyCustomer(db, b, 'promo_conv');
     }
@@ -592,13 +592,13 @@ export function publicState(db) {
   const s = db.settings, ch = {};
   for (const [k, f] of Object.entries(PUBLIC_CH)) { if (s.channels[k]?.on) { ch[k] = {}; f.forEach(x => ch[k][x] = s.channels[k][x]) } else ch[k] = { on: false } }
   return {
-    settings: { groupFee: s.groupFee, entryRates: s.entryRates, maxGroup: s.maxGroup, maxGroupsPerSlot: +s.maxGroupsPerSlot || 0, payDeadlineMin: s.payDeadlineMin, slotStart: s.slotStart, slotEnd: s.slotEnd, slotStep: s.slotStep, rules: s.rules || '', receipt: s.receipt || {}, slipPolicy: slipPol(db), vehicleFee: +(s.vehicleFee ?? 30), motoFee: +(s.motoFee ?? 20), extraGuideFee: +(s.extraGuideFee ?? s.split?.guide ?? 700), maxGuides: maxGuidesOf(s), bookAheadDays: s.bookAheadDays, minLead: s.minLead, seasons: (s.seasons || []).filter(x => x.active), promos: (s.promos || []).filter(x => x.active && x.to >= today()).map(x => ({ id: x.id, name: x.name, from: x.from, to: x.to, cap: +x.cap || 0, note: x.note || '' })), channels: ch },
+    settings: { groupFee: s.groupFee, entryRates: s.entryRates, maxGroup: s.maxGroup, maxGroupsPerSlot: +s.maxGroupsPerSlot || 0, payDeadlineMin: s.payDeadlineMin, slotStart: s.slotStart, slotEnd: s.slotEnd, slotStep: s.slotStep, rules: s.rules || '', receipt: s.receipt || {}, slipPolicy: slipPol(db), vehicleFee: +(s.vehicleFee ?? 30), motoFee: +(s.motoFee ?? 20), shuttleFee: +(s.shuttleFee ?? 40), extraGuideFee: +(s.extraGuideFee ?? s.split?.guide ?? 700), maxGuides: maxGuidesOf(s), bookAheadDays: s.bookAheadDays, minLead: s.minLead, seasons: (s.seasons || []).filter(x => x.active), promos: (s.promos || []).filter(x => x.active && x.to >= today()).map(x => ({ id: x.id, name: x.name, from: x.from, to: x.to, cap: +x.cap || 0, note: x.note || '' })), channels: ch },
     site: db.site, guideCount: activeGuides(db).length, today: today(),
   };
 }
 export function bookingView(b) {
   if (!b) return null;
-  const k = ['id', 'code', 'date', 'time', 'people', 'pax', 'groupFee', 'entryTotal', 'entryRates', 'paidConfirmedAt', 'vehicles', 'vehicleFee', 'motos', 'motoFee', 'vehicleTotal', 'guidesNeeded', 'extraGuideFee', 'extraGuideTotal', 'total', 'status', 'expiresAt', 'payChannel', 'paidAmount', 'payFee', 'cancelReason', 'expired', 'name', 'createdAt'];
+  const k = ['id', 'code', 'date', 'time', 'people', 'pax', 'groupFee', 'entryTotal', 'entryRates', 'paidConfirmedAt', 'vehicles', 'vehicleFee', 'motos', 'motoFee', 'vehicleTotal', 'shuttleFee', 'shuttleTotal', 'guidesNeeded', 'extraGuideFee', 'extraGuideTotal', 'total', 'status', 'expiresAt', 'payChannel', 'paidAmount', 'payFee', 'cancelReason', 'expired', 'name', 'createdAt'];
   const o = {}; k.forEach(x => o[x] = b[x]); o.slip = !!b.slip; if (b.promo) { o.promo = b.promo.name; if (b.promo.conv) o.promoConv = true }
   if (b.status === 'pending' && b.partial?.length) { const P = partSum(b); o.part = { paid: P, need: +b.total, remain: r2(+b.total - P), waiting: b.slip === b.partial[b.partial.length - 1].url, n: b.partial.length } }
   if (b.overpay?.amt) o.over = { amt: b.overpay.amt, st: b.overpay.st, toSet: !!b.overpay.to }; if (b.status === 'pending' && b.slip && b.slipIssue?.length) { const c = b.slipIssue.map(x => x.c).filter(Boolean); if (c.length) o.slipIssue = c } if (b.refund) o.refund = { amt: b.refund.amt, st: b.refund.st, date: b.refund.date || null, toSet: !!b.refund.to, conv: !!b.promo?.conv, auto: !!b.refund.auto }; o.phone = b.phone.replace(/^(\d{3})\d+(\d{3})$/, '$1xxxx$2'); if (b.email) o.email = b.email.replace(/^(.{2})[^@]*(@.*)$/, '$1***$2'); return o;
@@ -674,18 +674,19 @@ export const publicActions = {
     const vehicles = Math.max(0, Math.min(10, Math.floor(+p.vehicles || 0))), vehicleFee = +(s.vehicleFee ?? 30), motos = Math.max(0, Math.min(10, Math.floor(+p.motos || 0))), motoFee = +(s.motoFee ?? 20), vehicleTotal = vehicles * vehicleFee + motos * motoFee; // ค่ารถรวม (รถยนต์ + จักรยานยนต์)
     if (vehicles + motos > people) fail(`จำนวนรถยนต์และรถจักรยานยนต์รวมกันต้องไม่เกินจำนวนผู้เดินป่า (${people} คน)`);
     const entryTotal = entryOf(pax, s.entryRates), created = nowISO();
+    const shuttleFee = Math.max(0, +(s.shuttleFee ?? 40) || 0), shuttleTotal = people * shuttleFee; // ค่ารถรับส่ง ต่อคน (ทุกคนในการจอง)
     const b = {
       id: uid(), code: 'PG' + (++db.seq), qn: null, date: p.date, time: p.time, people, pax, entryRates: { ...s.entryRates },
       name, phone, email, rulesAccepted: !!(s.rules || '').trim(), line: String(p.line || '').trim().slice(0, 60), note: String(p.note || '').trim().slice(0, 500),
-      groupFee: +s.groupFee, entryTotal, vehicles, vehicleFee, motos, motoFee, vehicleTotal, guidesNeeded: gn, extraGuideFee: gn > 1 ? xFee : 0, extraGuideTotal: xTotal,
-      total: +s.groupFee + xTotal + entryTotal + vehicleTotal, split: { ...s.split, ...(gn > 1 ? { guide2: xFee } : {}) },
+      groupFee: +s.groupFee, entryTotal, vehicles, vehicleFee, motos, motoFee, vehicleTotal, shuttleFee, shuttleTotal, guidesNeeded: gn, extraGuideFee: gn > 1 ? xFee : 0, extraGuideTotal: xTotal,
+      total: +s.groupFee + xTotal + entryTotal + vehicleTotal + shuttleTotal, split: { ...s.split, ...(gn > 1 ? { guide2: xFee } : {}) },
       status: 'pending', slip: null, paidConfirmedBy: null, paidConfirmedAt: null, guideId: null, trip: 'unassigned', startedAt: null, endedAt: null,
       nonce: nonce || null, payout: { paid: false }, createdAt: created, expiresAt: new Date(Date.parse(created) + (+s.payDeadlineMin || 30) * 60e3).toISOString(),
       urgent: isUrgentAt(db, p.date, p.time, Date.parse(created)) || undefined, // จองล่วงหน้าต่ำกว่า urgentHours (12 ชม.) → คิวเร่งด่วน
     };
     const pr = av.promo ? promoOn(db, p.date) : null;
     if (pr) Object.assign(b, { // โปรโมชั่นเดินฟรี: ฟรีทั้งหมด ยืนยันทันที ไม่จับคู่ไกด์ (ไม่มี qn → ไม่เข้าคิวไกด์ · ไม่ลงสมุดบัญชี)
-      promo: { id: pr.id, name: pr.name }, groupFee: 0, entryTotal: 0, vehicleFee: 0, motoFee: 0, vehicleTotal: 0, guidesNeeded: 0, extraGuideFee: 0, extraGuideTotal: 0, total: 0,
+      promo: { id: pr.id, name: pr.name }, groupFee: 0, entryTotal: 0, vehicleFee: 0, motoFee: 0, vehicleTotal: 0, shuttleFee: 0, shuttleTotal: 0, guidesNeeded: 0, extraGuideFee: 0, extraGuideTotal: 0, total: 0,
       split: Object.fromEntries(Object.keys(s.split || {}).map(k => [k, 0])), status: 'paid', paidAmount: 0, payFee: 0, paidConfirmedBy: 'โปรโมชั่นเดินฟรี', paidConfirmedAt: created, trip: 'free', expiresAt: null,
     });
     db.bookings.push(b);
@@ -769,7 +770,7 @@ export const publicActions = {
    กฎ: ทุกรายการต้องสมดุล (ธนาคารเปลี่ยนเท่ากับผลรวมกระเป๋าอื่นที่เปลี่ยน) → ธนาคาร = ผลรวมกระเป๋าอื่น เสมอ
    รายการที่บันทึกแล้วลบไม่ได้ ผิด → "กลับรายการ" · รายการจากการจองลงอัตโนมัติด้วย ledgerSync:
    เทียบ "ข้อเท็จจริง" ของการจองตอนนี้ (factsOf) กับที่ลงไว้แล้ว (b.lk) → ลงส่วนที่เพิ่ม / กลับรายการส่วนที่หายไปหรือเปลี่ยน */
-export const WAL = ['bank', 'dep', 'gd', 'vil', 'park', 'ref', 'fund'];
+export const WAL = ['bank', 'dep', 'gd', 'vil', 'park', 'shut', 'ref', 'fund'];
 const SIGN_ROLES = ['ผู้จัดทำ', 'ผู้ตรวจสอบ', 'ประธาน'];
 export const AS = db => ({
   start: '2026-12-01', bankLabel: '',
@@ -789,6 +790,8 @@ const holdAmt = b => ['noshow', 'paidcancel'].includes(b.trip) ? (+b.entryTotal 
 const parkWait = b => holdAmt(b) > 0 && !b.phold;
 const parkDue = b => r2((+b.split?.park || 0) + (b.phold === 'fund' ? 0 : (+b.entryTotal || 0) + (+b.vehicleTotal || 0)));
 const parkOpen = b => b.status === 'paid' && isDone(b) && !!b.lk?.done && !b.ppay; // จบงานหลังเปิดใช้สมุด และยังไม่นำส่ง
+/* ค่ารถรับส่ง: ค้างจ่ายเมื่อจบงาน (รวมลูกค้าไม่มา/ยกเลิกแบบไม่คืนเงิน — จ่ายค่ารถตามปกติ) · ยกเลิกแล้วคืนเงิน = ไม่มีค่ารถรับส่ง */
+export const shutDue = b => !b.refund && b.status === 'paid' && isDone(b) ? r2(+b.shuttleTotal || 0) : 0;
 const vilDue = b => b.refund ? (b.refund.keep === 'vil' ? r2(b.refund.keepAmt) : 0) : (b.status === 'paid' && isDone(b) ? +b.split?.village || 0 : 0); // ส่วนกลางหมู่บ้านที่ต้องโอน
 function factsOf(b) {
   const F = {}, P0 = partSum(b);
@@ -809,16 +812,17 @@ function factsOf(b) {
   }
   if (!isDone(b)) return F;
   const g1 = b.guideId ? +b.split?.guide || 0 : 0, g2 = needG(b) > 1 && b.guide2Id ? +b.split?.guide2 || 0 : 0; // ตำแหน่งไกด์ที่ไม่มีคน → กองทุน
-  const V = +b.split?.village || 0, P = (+b.split?.park || 0) + (+b.entryTotal || 0) + (+b.vehicleTotal || 0);
-  F.done = { dep: -T, gd: g1 + g2, vil: V, park: P, fund: r2(T - g1 - g2 - V - P) };
+  const V = +b.split?.village || 0, P = (+b.split?.park || 0) + (+b.entryTotal || 0) + (+b.vehicleTotal || 0), S = r2(+b.shuttleTotal || 0);
+  F.done = { dep: -T, gd: g1 + g2, vil: V, park: P, shut: S, fund: r2(T - g1 - g2 - V - P - S) };
   if (b.payout?.paid && g1) F.g1 = { gd: -g1, bank: -g1 };
   if (b.payout2?.paid && g2) F.g2 = { gd: -g2, bank: -g2 };
   if (b.vpay?.paid && V) F.vil = { vil: -V, bank: -V };
+  if (b.spay?.paid && S) F.sh = { shut: -S, bank: -S };
   const h = holdAmt(b); if (b.phold === 'fund' && h) F.hfund = { park: -h, fund: h };
   return F;
 }
-const KLAB = { adx: 'รับเงินส่วนต่าง', adk: 'ส่วนต่างเข้ากองทุน', ovp: 'เงินโอนเกิน', pay: 'รับชำระ', done: 'จบงาน', g1: 'จ่ายไกด์', g2: 'จ่ายไกด์คนที่ 2', vil: 'โอนหมู่บ้าน', hfund: 'ค่าอุทยานเข้ากองทุน', rfa: 'อนุมัติคืนเงิน', rfp: 'โอนคืนเงิน' };
-const KTYPE = { adx: 'pay', adk: 'adj', ovp: 'rfp', pay: 'pay', done: 'done', g1: 'gpay', g2: 'gpay', vil: 'vpay', hfund: 'hold', rfa: 'rfa', rfp: 'rfp' };
+const KLAB = { adx: 'รับเงินส่วนต่าง', adk: 'ส่วนต่างเข้ากองทุน', ovp: 'เงินโอนเกิน', pay: 'รับชำระ', done: 'จบงาน', g1: 'จ่ายไกด์', g2: 'จ่ายไกด์คนที่ 2', vil: 'โอนหมู่บ้าน', sh: 'จ่ายค่ารถรับส่ง', hfund: 'ค่าอุทยานเข้ากองทุน', rfa: 'อนุมัติคืนเงิน', rfp: 'โอนคืนเงิน' };
+const KTYPE = { adx: 'pay', adk: 'adj', ovp: 'rfp', pay: 'pay', done: 'done', g1: 'gpay', g2: 'gpay', vil: 'vpay', sh: 'spay', hfund: 'hold', rfa: 'rfa', rfp: 'rfp' };
 export const ymNow = () => today().slice(0, 7);
 /* ยอดสิ้นเดือน (ตามวันที่ของรายการ) ของทุกกระเป๋า — จาก acct.mon (ผลรวมการเปลี่ยนแปลงรายเดือน) */
 export const walEnd = (A, ym) => { const o = Object.fromEntries(WAL.map(w => [w, 0])); for (const [m, d] of Object.entries(A?.mon || {})) if (m <= ym) WAL.forEach(w => o[w] = r2(o[w] + (d[w] || 0))); return o };
@@ -841,9 +845,10 @@ function factEntry(db, k, b, g) {
   if (k === 'pay') return { type: 'pay', ref: b.code, proof: b.slip || '', desc: `${b.status === 'pending' ? `รับชำระบางส่วน ${baht(l.bank)} จาก ${baht(b.total)} ·` : 'รับชำระ'} ${b.code} · ${b.people} คน · เดิน ${fmtDateS(b.date)} ${b.time}${b.payChannel ? ' · ' + (CH_LAB[b.payChannel] || b.payChannel) : ''}${b.partial?.length && b.status !== 'pending' ? ` · ${b.partial.length + 1} สลิป` : ''}${l.ref ? ` · โอนเกิน ${baht(l.ref)} (ค้างคืน)` : ''}` };
   if (k === 'adx' || k === 'adk') { const a = (b.adj || []).filter(x => x.how === (k === 'adx' ? 'collect' : 'fund')), z = a[a.length - 1]; return { type: KTYPE[k], ref: b.code, note: z ? `${z.from.people} → ${z.to.people} คน · โดย ${z.by}` : '', desc: k === 'adx' ? `รับเงินส่วนต่าง (แก้จำนวนคน/รถ) ${b.code} (${b.name}) ${baht(l.bank)}` : `ส่วนต่างที่ลดจำนวนคน/รถ ${b.code} (${b.name}) ${baht(l.fund)} ไม่คืน → กองทุนดำเนินงาน` } }
   if (k === 'ovp') { const O = b.overpay || {}; return { type: 'rfp', ref: b.code, proof: O.proof || '', note: [O.date ? 'โอนวันที่ ' + fmtDate(O.date) : '', O.ref ? 'อ้างอิง ' + O.ref : ''].filter(Boolean).join(' · '), desc: O.st === 'fund' ? `เงินที่ลูกค้าโอนเกิน ${b.code} (${b.name}) ${baht(O.amt)} → กองทุนดำเนินงาน` : `คืนเงินที่ลูกค้าโอนเกิน ${b.code} (${b.name}) ${baht(O.amt)}` } }
-  if (k === 'done') return { type: 'done', ref: b.code, desc: `${how} ${b.code} → ไกด์ ${baht(l.gd || 0)} · หมู่บ้าน ${baht(l.vil || 0)} · อุทยาน ${baht(l.park || 0)}${l.fund ? ` · กองทุน ${baht(l.fund)}` : ''}` };
+  if (k === 'done') return { type: 'done', ref: b.code, desc: `${how} ${b.code} → ไกด์ ${baht(l.gd || 0)} · หมู่บ้าน ${baht(l.vil || 0)} · อุทยาน ${baht(l.park || 0)}${l.shut ? ` · รถรับส่ง ${baht(l.shut)}` : ''}${l.fund ? ` · กองทุน ${baht(l.fund)}` : ''}` };
   if (k === 'g1' || k === 'g2') { const po = k === 'g1' ? b.payout : b.payout2; return { type: 'gpay', ref: b.code, note: po?.ref ? 'อ้างอิงการโอน ' + po.ref : '', desc: `จ่ายค่าไกด์ ${gName(db, k === 'g1' ? b.guideId : b.guide2Id)} · ${b.code}${k === 'g2' ? ' (ไกด์คนที่ 2)' : ''}` } }
   if (k === 'vil') return { type: 'vpay', ref: b.vpay?.ref || '', desc: `โอนส่วนกลางหมู่บ้าน ${g.codes.length} กลุ่ม (${g.codes.slice(0, 6).join(', ')}${g.codes.length > 6 ? ' …' : ''})`, meta: { codes: g.codes.slice(0, 300) } };
+  if (k === 'sh') { const sa = db.settings.shuttleAcct || {}; return { type: 'spay', ref: b.spay?.ref || '', party: sa.accountName || '', desc: `จ่ายค่ารถรับส่ง ${g.codes.length} กลุ่ม (${g.codes.slice(0, 6).join(', ')}${g.codes.length > 6 ? ' …' : ''})`, meta: { codes: g.codes.slice(0, 300) } } }
   if (k === 'rfa') { const K = r2((+b.total || 0) - r2(b.refund.amt)); return { type: 'rfa', ref: b.code, note: b.refund.reason || '', desc: `ยกเลิกและคืนเงิน ${b.code} (${b.name}) — คืน ${baht(b.refund.amt)}${K ? ` · ส่วนที่ไม่คืน ${baht(K)} → ${b.refund.keep === 'vil' ? 'ส่วนกลางหมู่บ้าน' : 'กองทุนดำเนินงาน'}` : ''}` } }
   if (k === 'rfp') return { type: 'rfp', ref: b.code, proof: b.refund.proof || '', note: [b.refund.date ? 'โอนวันที่ ' + fmtDate(b.refund.date) : '', b.refund.ref ? 'อ้างอิง ' + b.refund.ref : ''].filter(Boolean).join(' · '), desc: `โอนคืนเงินลูกค้า ${b.code} (${b.name})` };
   return { type: 'hold', ref: b.code, desc: `ค่าเข้า/ค่ารถอุทยานที่ไม่ต้องนำส่ง ${b.code} → กองทุนดำเนินงาน` };
@@ -855,7 +860,7 @@ export function ledgerSync(db) {
   for (const b of db.bookings) {
     const F = factsOf(b), lk = b.lk || {};
     for (const [k, v] of Object.entries(lk)) if (!F[k] || !sameL(F[k], v.l)) add(`r:${v.no}:${k}`, { rev: true, k, revOf: v.no }, b, k, negL(v.l));
-    for (const [k, l] of Object.entries(F)) if ((!lk[k] || !sameL(l, lk[k].l)) && Object.keys(clean(l)).length) add(k === 'vil' ? `vil:${b.vpay.batch || b.id}` : `${k}:${b.id}`, { k }, b, k, l);
+    for (const [k, l] of Object.entries(F)) if ((!lk[k] || !sameL(l, lk[k].l)) && Object.keys(clean(l)).length) add(k === 'vil' ? `vil:${b.vpay.batch || b.id}` : k === 'sh' ? `sh:${b.spay.batch || b.id}` : `${k}:${b.id}`, { k }, b, k, l);
   }
   const L = [...G.values()].filter(g => balanced(g.lines) || (console.error('ledgerSync unbalanced', g.k, g.codes), false)).sort((x, y) => (y.rev ? 1 : 0) - (x.rev ? 1 : 0)); // กลับรายการก่อน
   for (const g of L) {
@@ -869,10 +874,10 @@ export function ledgerSync(db) {
 }
 /* ตัวอย่างยอดยกมา (คำนวณจากสถานะการจองตอนนี้) */
 export function openPreview(db) {
-  const o = { dep: 0, gd: 0, vil: 0, ref: 0, parkAll: 0, paid: 0, done: 0 };
+  const o = { dep: 0, gd: 0, vil: 0, shut: 0, ref: 0, parkAll: 0, paid: 0, done: 0 };
   for (const b of db.bookings) {
     const F = factsOf(b); if (!F.pay) continue; o.paid++; if (F.done) o.done++;
-    for (const l of Object.values(F)) { o.dep += l.dep || 0; o.gd += l.gd || 0; o.vil += l.vil || 0; o.ref += l.ref || 0; o.parkAll += l.park || 0 }
+    for (const l of Object.values(F)) { o.dep += l.dep || 0; o.gd += l.gd || 0; o.vil += l.vil || 0; o.shut += l.shut || 0; o.ref += l.ref || 0; o.parkAll += l.park || 0 }
   }
   for (const k of Object.keys(o)) o[k] = r2(o[k]); return o;
 }
@@ -967,7 +972,8 @@ export const adminActions = {
     if (vehicles > 10 || motos > 10) fail('รถแต่ละประเภทไม่เกิน 10 คัน');
     if (vehicles + motos > people) fail(`จำนวนรถยนต์และรถจักรยานยนต์รวมกันต้องไม่เกินจำนวนผู้เดินป่า (${people} คน)`);
     const ent = entryOf(pax, b.entryRates || s.entryRates), veh = vehicles * +(b.vehicleFee ?? s.vehicleFee ?? 30) + motos * +(b.motoFee ?? s.motoFee ?? 20);
-    const diff = r2(ent - (+b.entryTotal || 0) + veh - (+b.vehicleTotal || 0)), oT = +b.total || 0, nT = r2(oT + diff);
+    const shu = people * +(b.shuttleFee || 0); // ค่ารถรับส่งตามอัตราที่บันทึกในการจอง (การจองก่อนมีค่ารถรับส่ง = 0)
+    const diff = r2(ent - (+b.entryTotal || 0) + veh - (+b.vehicleTotal || 0) + shu - (+b.shuttleTotal || 0)), oT = +b.total || 0, nT = r2(oT + diff);
     const sized = people !== b.people || pax.ta !== (+op.ta || 0) || pax.fa !== (+op.fa || 0) || vehicles !== (+b.vehicles || 0) || motos !== (+b.motos || 0);
     if (!moved && !sized) return { msg: 'ไม่มีการเปลี่ยนแปลง' };
     if (pend && partSum(b) && partSum(b) >= nT) fail(`ลูกค้าโอนมาแล้ว ${baht(partSum(b))} ครบยอดใหม่ ${baht(nT)} — กด "ยืนยันรับเงิน" ก่อน แล้วค่อยแก้ไข`);
@@ -981,7 +987,7 @@ export const adminActions = {
     if (sized) {
       const from = { people: b.people, ta: +op.ta || 0, fa: +op.fa || 0, vehicles: +b.vehicles || 0, motos: +b.motos || 0, total: oT };
       if (!pend && !b.paidAmount) b.paidAmount = oT; // ยอดที่ลูกค้าโอนจริง (ใช้เทียบสลิป) คงเดิม
-      Object.assign(b, { pax, people, entryTotal: ent, vehicles, motos, vehicleTotal: veh, total: nT });
+      Object.assign(b, { pax, people, entryTotal: ent, vehicles, motos, vehicleTotal: veh, ...(b.shuttleFee ? { shuttleTotal: shu } : {}), total: nT });
       const how = pend || !diff ? '' : diff > 0 ? 'collect' : 'fund';
       if (how === 'collect') b.adjX = r2((+b.adjX || 0) + diff); else if (how === 'fund') b.adjK = r2((+b.adjK || 0) - diff);
       (b.adj ||= []).push({ at: nowISO(), by: db.$actor.name, from, to: { people, ta: pax.ta, fa: pax.fa, vehicles, motos, total: nT }, diff, how: how || undefined });
@@ -1054,6 +1060,31 @@ export const adminActions = {
     need(db.$actor, 'payoutUndo'); const L = db.bookings.filter(b => b.vpay?.paid && b.vpay.batch === p.batch); if (!L.length) fail('ไม่พบรายการ');
     log(db, 'payout_undo', `ยกเลิกยืนยันโอนส่วนกลางหมู่บ้าน ${baht(L.reduce((a, b) => a + vilDue(b), 0))} (${L.length} กลุ่ม · เดิมยืนยันโดย ${L[0].vpay.paidByName})`);
     L.forEach(b => { delete b.vpay }); return { msg: 'ยกเลิกการยืนยันแล้ว' };
+  },
+  /* ----- ค่ารถรับส่ง: บัญชีผู้รับเงิน + ยืนยันจ่ายเป็นรอบ (เหมือนโอนส่วนกลางหมู่บ้าน) ----- */
+  shuttleAcctSave(db, p) {
+    need(db.$actor, 'payments');
+    const v = { bankName: str(p.bankName, 80), accountName: str(p.accountName, 120), accountNo: str(p.accountNo, 40) };
+    if (v.accountNo && !/^[0-9][0-9\- ]{5,29}$/.test(v.accountNo)) fail('เลขที่บัญชีต้องเป็นตัวเลข (ใส่ - หรือเว้นวรรคได้)');
+    if (v.accountNo && (!v.accountName || !v.bankName)) fail('กรุณากรอกชื่อธนาคารและชื่อบัญชีให้ครบ');
+    db.settings.shuttleAcct = v; log(db, 'settings', `แก้ไขบัญชีผู้รับค่ารถรับส่ง: ${[v.bankName, v.accountName, v.accountNo].filter(Boolean).join(' ') || '(ล้างข้อมูล)'}`);
+    return { msg: 'บันทึกบัญชีผู้รับค่ารถรับส่งแล้ว' };
+  },
+  payShuttle(db, p) {
+    need(db.$actor, 'payout'); const v = db.settings.shuttleAcct || {};
+    const want = Array.isArray(p.ids) ? new Set(p.ids) : null;
+    const L = db.bookings.filter(b => shutDue(b) > 0 && !b.spay?.paid && (!want || want.has(b.id)));
+    if (!L.length) fail('ไม่มียอดค้างจ่ายค่ารถรับส่ง');
+    const ref = str(p.ref, 80), tot = r2(L.reduce((a, b) => a + shutDue(b), 0)), sp = { paid: true, paidAt: nowISO(), paidBy: db.$actor.id, paidByName: db.$actor.name, ref, batch: uid() };
+    if (p.total != null && r2(p.total) !== tot) fail(`ยอดเปลี่ยนไประหว่างทำรายการ (ล่าสุด ${baht(tot)}) — กรุณาตรวจอีกครั้ง`);
+    L.forEach(b => { b.spay = { ...sp } });
+    const codes = L.map(b => b.code); log(db, 'payout_shuttle', `ยืนยันจ่ายค่ารถรับส่ง ${baht(tot)} (${L.length} กลุ่ม · ${L.reduce((a, b) => a + (+b.people || 0), 0)} คน: ${codes.slice(0, 30).join(', ')}${codes.length > 30 ? ' …' : ''})${v.accountNo ? ` บัญชี ${v.bankName} ${v.accountNo}` : ''}${ref ? ' อ้างอิง ' + ref : ''}`);
+    return { msg: `บันทึกการจ่ายค่ารถรับส่ง ${baht(tot)} แล้ว` };
+  },
+  payShuttleUndo(db, p) {
+    need(db.$actor, 'payoutUndo'); const L = db.bookings.filter(b => b.spay?.paid && b.spay.batch === p.batch); if (!L.length) fail('ไม่พบรายการ');
+    log(db, 'payout_undo', `ยกเลิกยืนยันจ่ายค่ารถรับส่ง ${baht(L.reduce((a, b) => a + shutDue(b), 0))} (${L.length} กลุ่ม · เดิมยืนยันโดย ${L[0].spay.paidByName})`);
+    L.forEach(b => { delete b.spay }); return { msg: 'ยกเลิกการยืนยันแล้ว' };
   },
   payUndo(db, p) {
     need(db.$actor, 'payoutUndo'); const b = byId(db, p.id), pk = +p.slot === 2 ? 'payout2' : 'payout'; if (!b[pk]?.paid) fail('รายการนี้ยังไม่ได้จ่าย');
@@ -1269,14 +1300,15 @@ ${SITE_URL}/#admin-today`;
     if (split.guide + split.village + split.park !== groupFee) fail(`ผลรวมสัดส่วน (${baht(split.guide + split.village + split.park)}) ต้องเท่ากับค่าบริการต่อกลุ่ม (${baht(groupFee)})`);
     if (!/^\d\d:\d\d$/.test(p.slotStart || '') || !/^\d\d:\d\d$/.test(p.slotEnd || '') || toMin(p.slotEnd) < toMin(p.slotStart)) fail('รอบเวลาไม่ถูกต้อง');
     if (+p.slotStep && (+p.slotStep < 5 || +p.slotStep > 240)) fail('ระยะห่างแต่ละรอบต้องอยู่ระหว่าง 5–240 นาที');
+    const oShu = +(s.shuttleFee ?? 40), shuttleFee = p.shuttleFee != null && p.shuttleFee !== '' ? Math.min(10000, n('shuttleFee')) : oShu; // ค่ารถรับส่ง (บาท/คน) — มีผลกับการจองใหม่เท่านั้น
     Object.assign(s, {
       groupFee, split, maxGroup: Math.max(1, n('maxGroup')), slotStep: Math.min(240, Math.max(5, n('slotStep') || 15)), slotV2: true, tripHours: n('tripHours'), bookAheadDays: Math.max(1, n('bookAheadDays')),
       payDeadlineMin: Math.max(5, n('payDeadlineMin')), maxPeoplePerDay: n('maxPeoplePerDay'), maxGroupsPerSlot: n('maxGroupsPerSlot'), maxGroupsPerGuideDay: n('maxGroupsPerGuideDay'),
       rules: String(p.rules ?? s.rules ?? '').replace(/\r/g, '').slice(0, 5000), slotStart: p.slotStart, slotEnd: p.slotEnd, minLead: { v: n('minLead_v'), u: ['h', 'd', 'm'].includes(p.minLead_u) ? p.minLead_u : 'h' },
-      entryRates: Object.fromEntries(PAX.map(([k]) => [k, n('er_' + k)])), vehicleFee: n('vehicleFee'), motoFee: n('motoFee'), extraGuideFee: p.extraGuideFee != null && p.extraGuideFee !== '' ? n('extraGuideFee') : +(s.extraGuideFee ?? 700),
+      entryRates: Object.fromEntries(PAX.map(([k]) => [k, n('er_' + k)])), vehicleFee: n('vehicleFee'), motoFee: n('motoFee'), shuttleFee, extraGuideFee: p.extraGuideFee != null && p.extraGuideFee !== '' ? n('extraGuideFee') : +(s.extraGuideFee ?? 700),
       bigGroup: p.bigGroup != null && p.bigGroup !== '' ? String(p.bigGroup) === '1' : !!s.bigGroup, // รับกลุ่มเกิน maxGroup คน (ไกด์ 2 คน)
     });
-    log(db, 'settings', `ปรับตั้งค่า: กลุ่ม ${baht(groupFee)}, ค่าเข้า ${PAX.map(([k]) => s.entryRates[k]).join('/')}, รอบ ${s.slotStart}–${s.slotEnd} ทุก ${s.slotStep} นาที, ไกด์ ${split.guide}/หมู่บ้าน ${split.village}/อุทยาน ${split.park}, สูงสุด ${s.maxGroup} คน, ชำระใน ${s.payDeadlineMin} นาที, จองล่วงหน้า ≥ ${s.minLead.v}${s.minLead.u} ≤ ${s.bookAheadDays} วัน`);
+    log(db, 'settings', `ปรับตั้งค่า: กลุ่ม ${baht(groupFee)}, ค่าเข้า ${PAX.map(([k]) => s.entryRates[k]).join('/')}, รอบ ${s.slotStart}–${s.slotEnd} ทุก ${s.slotStep} นาที, ไกด์ ${split.guide}/หมู่บ้าน ${split.village}/อุทยาน ${split.park}, สูงสุด ${s.maxGroup} คน, ชำระใน ${s.payDeadlineMin} นาที, จองล่วงหน้า ≥ ${s.minLead.v}${s.minLead.u} ≤ ${s.bookAheadDays} วัน, ค่ารถรับส่ง ${baht(shuttleFee)}/คน${shuttleFee !== oShu ? ` (เดิม ${baht(oShu)})` : ''}`);
     return { msg: 'บันทึกการตั้งค่าแล้ว' };
   },
   seasonSave(db, p) {
@@ -1376,7 +1408,7 @@ ${SITE_URL}/#admin-today`;
     const B = r2(p.bank), P = r2(p.park || 0); if (P < 0) fail('ค่าอุทยานค้างนำส่งต้องไม่ติดลบ');
     const pv = openPreview(db);
     db.acct = { on: true, start: today(), openAt: nowISO(), bal: Object.fromEntries(WAL.map(w => [w, 0])), seq: {}, n: 0, openPark: P, pr: [], mon: {}, per: {} };
-    const lines = { bank: B, dep: pv.dep, gd: pv.gd, vil: pv.vil, ref: pv.ref, park: P, fund: r2(B - pv.dep - pv.gd - pv.vil - pv.ref - P) };
+    const lines = { bank: B, dep: pv.dep, gd: pv.gd, vil: pv.vil, shut: pv.shut, ref: pv.ref, park: P, fund: r2(B - pv.dep - pv.gd - pv.vil - pv.shut - pv.ref - P) };
     const row = post(db, { type: 'open', desc: `ยอดยกมา — เปิดใช้สมุดบัญชี (การจองที่ชำระแล้ว ${pv.paid} รายการ · จบงานแล้ว ${pv.done})`, lines, note: str(p.note, 300), meta: { ...pv, bank: B, park: P } });
     db.acct.openNo = row.no;
     for (const b of db.bookings) {
@@ -1384,7 +1416,7 @@ ${SITE_URL}/#admin-today`;
       b.lk = Object.fromEntries(Object.entries(F).map(([k, l]) => [k, { no: row.no, l: clean(l) }]));
       if (isDone(b) && !b.ppay) b.ppay = { paid: true, opening: true }; // งานที่จบก่อนเปิดใช้: ค่าอุทยานรวมอยู่ในยอดยกมา
     }
-    log(db, 'acct', `เปิดใช้สมุดบัญชี ${row.no}: ธนาคาร ${baht(B)} · รับล่วงหน้า ${baht(pv.dep)} · ค้างจ่ายไกด์ ${baht(pv.gd)} · ค้างโอนหมู่บ้าน ${baht(pv.vil)}${pv.ref ? ` · ค้างคืนลูกค้า ${baht(pv.ref)}` : ''} · ค้างนำส่งอุทยาน ${baht(P)} · กองทุน ${baht(lines.fund)}`);
+    log(db, 'acct', `เปิดใช้สมุดบัญชี ${row.no}: ธนาคาร ${baht(B)} · รับล่วงหน้า ${baht(pv.dep)} · ค้างจ่ายไกด์ ${baht(pv.gd)} · ค้างโอนหมู่บ้าน ${baht(pv.vil)}${pv.shut ? ` · ค้างจ่ายค่ารถรับส่ง ${baht(pv.shut)}` : ''}${pv.ref ? ` · ค้างคืนลูกค้า ${baht(pv.ref)}` : ''} · ค้างนำส่งอุทยาน ${baht(P)} · กองทุน ${baht(lines.fund)}`);
     return { msg: `เปิดใช้สมุดบัญชีแล้ว (${row.no})` };
   },
   acctReset(db, p) { // ล้างสมุดบัญชีทั้งหมด (ใช้ช่วงทดลองก่อนใช้งานจริง)
@@ -1495,7 +1527,7 @@ ${SITE_URL}/#admin-today`;
   refundVoid(db, p) { // คืนเงินอัตโนมัติจากโปรโมชั่น แต่สลิปยังไม่ได้ตรวจ แล้วพบว่าไม่มีเงินเข้า → ไม่ต้องคืน (ยอดเป็น 0)
     need(db.$actor, 'refundApprove'); const b = byId(db, p.id), r = b.refund;
     if (!b.promo?.conv || !r?.chk || r.st !== 'pending') fail('ใช้ได้เฉพาะรายการคืนเงินจากโปรโมชั่นที่สลิปยังไม่ได้ตรวจ');
-    b.refund = null; Object.assign(b, { groupFee: 0, entryTotal: 0, vehicleFee: 0, motoFee: 0, vehicleTotal: 0, extraGuideFee: 0, extraGuideTotal: 0, total: 0, paidAmount: 0, payFee: 0, paidConfirmedBy: 'โปรโมชั่นเดินฟรี', split: Object.fromEntries(Object.keys(b.split || {}).map(k => [k, 0])) });
+    b.refund = null; Object.assign(b, { groupFee: 0, entryTotal: 0, vehicleFee: 0, motoFee: 0, vehicleTotal: 0, shuttleFee: 0, shuttleTotal: 0, extraGuideFee: 0, extraGuideTotal: 0, total: 0, paidAmount: 0, payFee: 0, paidConfirmedBy: 'โปรโมชั่นเดินฟรี', split: Object.fromEntries(Object.keys(b.split || {}).map(k => [k, 0])) });
     b.promo.noMoney = true; log(db, 'refund', `ไม่มีเงินเข้าจริง ${b.code} — ยกเลิกรายการคืนเงิน ${baht(r.amt)} (การจองยังเป็นเดินฟรี)`);
     return { msg: 'ยกเลิกรายการคืนเงินแล้ว — การจองยังเป็นเดินฟรี' };
   },

@@ -72,6 +72,7 @@ export class Engine extends DurableObject {
     }
     if (db.settings.vehicleFee === undefined) { db.settings.vehicleFee = 30; this.persist() } // ค่ารถเข้าอุทยาน (ค่าเริ่มต้น)
     if (db.settings.motoFee === undefined) { db.settings.motoFee = 20; this.persist() } // ค่ารถจักรยานยนต์เข้าอุทยาน (ค่าเริ่มต้น)
+    if (db.settings.shuttleFee === undefined) { db.settings.shuttleFee = 40; this.persist() } // ค่ารถรับส่ง ต่อคน (ค่าเริ่มต้น)
     if (db.settings.extraGuideFee === undefined) { db.settings.extraGuideFee = +db.settings.split?.guide || 700; this.persist() } // ค่าไกด์เพิ่ม (กลุ่มเกินจำนวนต่อไกด์)
     if (db.users.some(u => !u.no)) this.persist();
     if (!db.settings.slot1) { db.settings.maxGroupsPerSlot = 1; db.settings.slot1 = true; this.persist() } // รอบละ 1 กลุ่ม — จองแล้วรอบนั้นเต็ม (ผู้ใช้เลือก 1 ธ.ค. 69 · ครั้งเดียว ปรับได้ที่ตั้งค่า)
