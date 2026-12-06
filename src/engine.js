@@ -1,6 +1,6 @@
 // Durable Object: ทุกคำสั่งถูกประมวลผลทีละคำสั่ง (ไม่มีการจองชนกัน) และบันทึกลง SQLite ของ Durable Object
 import { DurableObject } from 'cloudflare:workers';
-import { seedState, publicState, adminState, publicActions, adminActions, expirePending, sendReminders, lateStartAlerts, reserveTick, ledgerSync, migrateTaxSplit, UserError, uid, nowISO, ROLES, PERM, easyslipVerify, slipRecheckApply } from './core.js';
+import { seedState, publicState, adminState, publicActions, adminActions, expirePending, sendReminders, lateStartAlerts, reserveTick, ledgerSync, migrateTaxSplit, ALLDONE_ROLES, UserError, uid, nowISO, ROLES, PERM, easyslipVerify, slipRecheckApply } from './core.js';
 
 const COLLS = ['guides', 'users', 'bookings', 'unavail'];
 const COUNTERS = ['rotSeq', 'lastGuideId', 'seq', 'lastReminder'];
@@ -248,6 +248,11 @@ export class Engine extends DurableObject {
       if (path.startsWith('/api/admin/')) {
         const actor = await this.actorOf(req); if (!actor) return json({ error: 'กรุณาเข้าสู่ระบบ' }, 401);
         if (path === '/api/admin/state') { const db = await this.load(); return json(this.stateFor(db, actor)) }
+        if (path === '/api/admin/alerts') { // แจ้งเตือนในแอป (มีเสียง): การเดินเสร็จสิ้นทุกกลุ่ม — ย้อนหลัง 18 ชม.
+          if (!ALLDONE_ROLES.includes(actor.role)) return json({ items: [] });
+          const db = await this.load(), since = Date.now() - 18 * 3600e3;
+          return json({ items: db.notifications.filter(n => n.kind === 'alldone' && Date.parse(n.at) > since).slice(0, 5).map(n => ({ id: n.id, at: n.at, title: n.title, body: n.body, date: n.date })) });
+        }
         if (path === '/api/admin/slipquota') { // โควตา EasySlip (ไม่เสียโควตา) — แคช 10 นาที
           if (actor.role === 'guide') return json({ error: 'ไม่มีสิทธิ์' }, 403);
           if (!this.env.EASYSLIP_API_KEY) return json({ provider: (this.env.SLIPOK_API_KEY && this.env.SLIPOK_BRANCH_ID) ? 'SlipOK' : '' });

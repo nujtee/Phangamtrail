@@ -228,6 +228,10 @@ body.mob .savebar{bottom:calc(76px + env(safe-area-inset-bottom))}
 .mbox{background:#fff;border-radius:16px;padding:20px;max-width:560px;width:100%;max-height:90vh;overflow:auto}
 .mbox h3{margin-top:0}
 .mact{display:flex;gap:8px;justify-content:flex-end;margin-top:14px}
+#alertbar{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:70;width:min(560px,94vw);display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.albox{pointer-events:auto;display:flex;gap:12px;align-items:flex-start;background:#eaf7ee;border:2px solid #2e7d4f;border-radius:14px;padding:12px 14px;box-shadow:0 10px 28px rgba(0,0,0,.18);animation:alin .35s ease}
+.albox .ic{font-size:28px;line-height:1}.albox b{display:block;font-size:17px;color:#1d5c36}.albox .m{font-size:14px;margin-top:2px}.albox .btn{margin-left:auto;flex:none}
+@keyframes alin{from{transform:translateY(-16px);opacity:0}to{transform:none;opacity:1}}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#1d2a22;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;transition:.25s;pointer-events:none;z-index:60;max-width:90vw}
 #toast.show{opacity:1}
 .login{max-width:420px;margin:30px auto}
@@ -282,7 +286,7 @@ tr.lrv td{opacity:.55}tr.lrv .ldesc{text-decoration:line-through}.ldesc{min-widt
 </header>
 <main id="app"></main>
 <div id="modal"></div>
-<div id="toast"></div>
+<div id="toast"></div><div id="alertbar" aria-live="assertive"></div>
 
 <script>
 /* ========== utils ========== */
@@ -797,7 +801,7 @@ function pMe(){const u=me(),inst=isStandalone();
     :`<button class="btn" data-act="pushon">🔔 เปิดแจ้งเตือนในเครื่องนี้</button>`;
   return `<h2>แอปและแจ้งเตือน</h2>
    <div class="card"><h3>1. ติดตั้งแอปลงมือถือ</h3>${instBox}</div>
-   <div class="card"><h3>2. แจ้งเตือนในเครื่องนี้</h3><p class="sm mut" style="margin-top:-4px">${u.role==='guide'?'งานใหม่ · งานถูกเปลี่ยน/ยกเลิก · เตือนคืนก่อนเดินป่า':'ไกด์แจ้งไม่ว่าง · มีงานที่ยังไม่มีไกด์ · ไกด์ยังไม่กดเริ่มเมื่อเลยเวลา 15 นาที'} (ส่งคู่กับ LINE/อีเมลเหมือนเดิม)</p>${pushBox}</div>
+   <div class="card"><h3>2. แจ้งเตือนในเครื่องนี้</h3><p class="sm mut" style="margin-top:-4px">${u.role==='guide'?'งานใหม่ · งานถูกเปลี่ยน/ยกเลิก · เตือนคืนก่อนเดินป่า':'ไกด์แจ้งไม่ว่าง · มีงานที่ยังไม่มีไกด์ · ไกด์ยังไม่กดเริ่มเมื่อเลยเวลา 15 นาที'}${alertRole()?' · ✅ การเดินเสร็จสิ้นทุกกลุ่ม (มีเสียงขณะเปิดแอป)':''} (ส่งคู่กับ LINE/อีเมลเหมือนเดิม)</p>${pushBox}${alertRole()?'<div style="margin-top:8px"><button class="btn ghost sm" data-act="altest">🔊 ทดสอบเสียงแจ้งเตือน</button></div>':''}</div>
    ${u.role==='guide'?'':staffLineCard()}
    <div class="card"><h3>${u.role==='guide'?3:4}. บัญชี</h3><p class="sm">${esc(u.name)} · ${ROLES[u.role].label}</p><div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn ghost sm" data-act="chpw">🔑 เปลี่ยนรหัสผ่าน</button><button class="btn ghost sm" data-act="reloaddata">🔄 โหลดข้อมูลล่าสุด</button><button class="btn ghost sm" data-act="logout" style="color:var(--red)">ออกจากระบบ</button></div></div>`}
 const u8=b=>{const p='='.repeat((4-b.length%4)%4),r=atob((b+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(r,c=>c.charCodeAt(0))};
@@ -806,6 +810,25 @@ async function pushOn(){try{const perm=await Notification.requestPermission();if
   if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(k.key)});
   const r=await post('/api/push/subscribe',{endpoint:sub.endpoint});if(!r.ok)return toast(r.error||'เปิดแจ้งเตือนไม่สำเร็จ');PUSH.on=true;toast(r.msg);render()}catch(e){toast('เปิดแจ้งเตือนไม่สำเร็จ: '+(e.message||e))}}
 async function pushOff(){try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(sub){await post('/api/push/unsubscribe',{endpoint:sub.endpoint});await sub.unsubscribe()}PUSH.on=false;toast('ปิดแจ้งเตือนเครื่องนี้แล้ว');render()}catch(e){toast('ไม่สำเร็จ')}}
+/* แจ้งเตือนในแอป + เสียง: "การเดินเสร็จสิ้นทุกกลุ่ม" (ผู้ดูแลระบบ · ผู้จัดการไกด์ · เจ้าหน้าที่ตรวจก่อนเริ่มเดิน)
+   ตรวจทุก 30 วินาทีขณะเปิดแอปอยู่ + ทันทีเมื่อกลับมาที่แอป/ได้รับ push · เสียงสร้างด้วย WebAudio (เบราว์เซอร์อนุญาตหลังแตะหน้าจอครั้งแรก) */
+const ALERT_ROLES=['superadmin','admin','guidemgr','checker'],AL_K='pg_alert_seen',ALSHOW=new Set();let alertT=null,alertBusy=false,ACX=null,chimeWait=false;
+const alertRole=()=>!!me()&&ALERT_ROLES.includes(me().role);
+const alSeen=()=>{try{return JSON.parse(localStorage.getItem(AL_K)||'[]')}catch(e){return []}},alMark=id=>{try{const L=alSeen().filter(x=>x!==id);L.push(id);localStorage.setItem(AL_K,JSON.stringify(L.slice(-60)))}catch(e){}};
+function acx(){try{ACX=ACX||new (window.AudioContext||window.webkitAudioContext)();if(ACX.state==='suspended')ACX.resume()}catch(e){}return ACX}
+function chime(){const c=acx();if(!c||c.state!=='running'){chimeWait=true;return false}chimeWait=false;const t0=c.currentTime+.05;
+  [[659.25,0],[783.99,.2],[1046.5,.4],[659.25,1.1],[783.99,1.3],[1046.5,1.5]].forEach(([f,d])=>{const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=f;
+    g.gain.setValueAtTime(.0001,t0+d);g.gain.exponentialRampToValueAtTime(.4,t0+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t0+d+.6);o.connect(g);g.connect(c.destination);o.start(t0+d);o.stop(t0+d+.65)});
+  try{navigator.vibrate&&navigator.vibrate([250,120,250,120,400])}catch(e){}return true}
+document.addEventListener('pointerdown',()=>{if(!alertRole())return;acx();if(chimeWait)setTimeout(chime,60)},{passive:true}); // ปลดล็อกเสียง / เล่นเสียงที่ค้างไว้
+function showAlert(a){if(ALSHOW.has(a.id))return;ALSHOW.add(a.id);const box=document.getElementById('alertbar');if(!box)return;
+  const el=document.createElement('div');el.className='albox';el.dataset.id=a.id;el.setAttribute('role','alert');
+  el.innerHTML=`<div class="ic">✅</div><div><b>${esc((a.title||'').replace(/^✅\s*/,''))}</b><div class="m">${esc(a.body||'')}</div><div class="sm mut">${fmtDT(a.at)}</div></div><button type="button" class="btn sm" data-act="aldone" data-id="${esc(a.id)}">รับทราบ</button>`;box.appendChild(el)}
+async function alertPoll(){if(alertBusy||!alertRole()||document.hidden)return;alertBusy=true;
+  try{const r=await api('/api/admin/alerts');if(r.ok){const seen=alSeen(),nw=(r.items||[]).filter(a=>!seen.includes(a.id)&&!ALSHOW.has(a.id));if(nw.length){nw.reverse().forEach(showAlert);chime()}}}catch(e){}finally{alertBusy=false}}
+function alertEnsure(){if(alertRole()){if(!alertT){alertT=setInterval(alertPoll,30000);setTimeout(alertPoll,800)}}else if(alertT){clearInterval(alertT);alertT=null}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)alertPoll()});
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.t==='push')alertPoll()});
 /* ถ่ายรูปกลุ่มก่อนเริ่มเดินทาง */
 let tripPhoto=null,tripUp=null;
 function tripPhotoModal(b,kind){const req=me().role==='guide',st=kind==='start';tripPhoto=null;tripUp=null;
@@ -825,7 +848,7 @@ async function uploadTripPhoto(dataUrl){const blob=await (await fetch(dataUrl)).
   try{const r=await fetch('/api/admin/trip-photo',{method:'POST',headers:{'content-type':'image/jpeg'},body:blob,credentials:'same-origin'});const j=await r.json();if(!r.ok)throw new Error(j.error);return j.url}
   catch(e){return await new Promise(ok=>{const x=new XMLHttpRequest();x.open('POST','/api/admin/trip-photo');x.withCredentials=true;x.setRequestHeader('content-type','image/jpeg');x.onload=()=>{try{const j=JSON.parse(x.responseText);if(x.status<300)return ok(j.url);toast(j.error||'อัปโหลดรูปไม่สำเร็จ')}catch(_){toast('อัปโหลดรูปไม่สำเร็จ')}ok(null)};x.onerror=()=>{toast('อัปโหลดรูปไม่สำเร็จ — ตรวจสอบสัญญาณอินเทอร์เน็ต');ok(null)};x.send(blob)})}}
 function renderAdmin(sub){
-  const u=me();if(!u)return renderLogin();
+  const u=me();alertEnsure();if(!u)return renderLogin();
   const pages=ROLES[u.role].pages;if(sub&&pages.includes(sub))page=sub;if(!pages.includes(page))page=pages[0];
   if(u.role==='checker'&&!calDayInit){calDayInit=true;calR={preset:'day',from:'',to:''}} // เจ้าหน้าที่ตรวจ: เปิดมาเห็นรายการวันนี้ก่อน
   /* เมนูรวมกลุ่ม: แสดงรายการเดียวในเมนูซ้าย + แท็บย่อยด้านบนหน้า */
@@ -836,7 +859,7 @@ function renderAdmin(sub){
   const body=accBar+{village:pVillage,inbox:pInbox,today:pToday,earn:pEarn,me:pMe,dashboard:pDashboard,bookings:pBookings,guides:pGuides,mytrips:pMyTrips,accounting:pAccounting,payouts:pPayouts,fin:pFin,journal:pJournal,park:pPark,expense:pExpense,refund:pRefund,close:pClose,notifications:pNotifications,users:pUsers,settings:pSettings,backup:pBackup,audit:pAudit,payments:pPayments,calendar:pCalendar,content:pContent}[page]();
   return `<div class="admin"><aside class="side"><div class="who"><b>${esc(u.name)}</b><span class="mut sm">${ROLES[u.role].label}</span></div>
    ${pages.filter(p=>{const g=grpOf(p);return !g||p===g.inn[0]}).map(p=>{const g=grpOf(p);return g?`<a href="#admin-${g.inn[0]}" class="${g===cur?'on':''}">${g.label}</a>`:`<a href="#admin-${p}" class="${p===page?'on':''}">${PAGES[p]}</a>`}).join('')}
-   <a href="#admin" data-act="reloaddata">🔄 โหลดข้อมูลล่าสุด</a><a href="#admin" data-act="chpw">🔑 เปลี่ยนรหัสผ่าน</a><a href="#admin" data-act="logout" style="color:var(--red)">ออกจากระบบ</a></aside><section>${body}</section></div>
+   ${u.role==='checker'?`${PUSH.sup&&!PUSH.on&&Notification.permission!=='denied'?'<a href="#admin" data-act="pushon">🔔 เปิดแจ้งเตือนในเครื่องนี้</a>':''}<a href="#admin" data-act="altest">🔊 ทดสอบเสียงแจ้งเตือน</a>`:''}<a href="#admin" data-act="reloaddata">🔄 โหลดข้อมูลล่าสุด</a><a href="#admin" data-act="chpw">🔑 เปลี่ยนรหัสผ่าน</a><a href="#admin" data-act="logout" style="color:var(--red)">ออกจากระบบ</a></aside><section>${body}</section></div>
    <nav class="bnav">${(u.role==='guide'?[['today','📍','วันนี้'],['mytrips','🥾','งาน'],['inbox','🔔','แจ้งเตือน'],['earn','💵','รายได้'],['me','📱','ฉัน']]:[['today','📍','วันนี้'],['bookings','📋','การจอง'],['guides','🧭','ไกด์'],['payouts','🏦','เบิกจ่าย'],['me','📱','ฉัน']]).filter(([p])=>pages.includes(p)).map(([p,i,l])=>`<a href="#admin-${p}" class="${p===page?'on':''}" style="position:relative"><b>${i}</b>${l}${p==='inbox'&&unreadN()?`<span class="nbadge">${unreadN()}</span>`:''}</a>`).join('')}</nav>`;
 }
 const live=()=>DB.bookings.filter(b=>b.status!=='cancelled');
@@ -2119,6 +2142,8 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
   viewphoto:el=>openModal(`<h3>📷 รูปกลุ่ม${esc(el.dataset.t||'')}</h3><img src="${el.dataset.src}" style="width:100%;border-radius:12px"><div class="mact"><button class="btn" data-act="mcancel">ปิด</button></div>`),
   pwainstall:async()=>{if(!installEvt)return;installEvt.prompt();await installEvt.userChoice.catch(()=>{});installEvt=null;render()},
   pushon:()=>pushOn(),pushoff:()=>pushOff(),
+  aldone:el=>{alMark(el.dataset.id);el.closest('.albox')?.remove()},
+  altest:()=>{acx();setTimeout(()=>{if(!chime())toast('เบราว์เซอร์ยังไม่อนุญาตเสียง — แตะหน้าจออีกครั้งแล้วลองใหม่');else toast('🔊 เสียงแจ้งเตือน “การเดินเสร็จสิ้นทุกกลุ่ม”')},80)},
   pushtest:async()=>{const r=await post('/api/push/test',{});toast(r.msg||r.error||'ส่งแล้ว')},
   tripend:el=>tripPhotoModal(byId(el.dataset.id),'end'),
   paygd:async el=>{const b=byId(el.dataset.id),sl=+el.dataset.slot||1,it=gSlots(b).find(x=>x.slot===sl)||{},g=gObj(DB,it.gid)||{};

@@ -15,7 +15,8 @@ self.addEventListener('push', e => {
     let items = [];
     try { const r = await fetch('/api/push/inbox', { credentials: 'include' }); if (r.ok) items = (await r.json()).items || [] } catch (_) {}
     if (!items.length) items = [{ title: 'ผาแง่ม', body: 'มีการอัปเดตงาน แตะเพื่อดูรายละเอียด', url: '/#admin-today' }];
-    await Promise.all(items.slice(-3).map(it => self.registration.showNotification(it.title || 'ผาแง่ม', { body: it.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: it.id || undefined, data: { url: it.url || '/#admin-today' } })));
+    await Promise.all(items.slice(-3).map(it => self.registration.showNotification(it.title || 'ผาแง่ม', { body: it.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: it.id || undefined, vibrate: [250, 120, 250], renotify: !!it.id, data: { url: it.url || '/#admin-today' } })));
+    try { (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).forEach(c => c.postMessage({ t: 'push' })) } catch (_) {} // แอปที่เปิดอยู่: แสดงแถบแจ้งเตือน + เสียง
   })());
 });
 self.addEventListener('notificationclick', e => {

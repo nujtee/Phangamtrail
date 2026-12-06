@@ -326,6 +326,21 @@ function notifyStaffLine(db, ev, body, bookingId) {
 }
 export const linkCode = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; return [...crypto.getRandomValues(new Uint8Array(6))].map(x => A[x % A.length]).join('') };
 const rcptOut = s => (s.lineRcpt || []).map(r => ({ id: r.id, name: r.name, ev: r.ev, linked: !!r.lineUserId, at: r.at, by: r.by, codeExp: r.lineUserId ? null : r.codeExp || null }));
+/* ไกด์กดสิ้นสุดการเดินครบทุกกลุ่มของวัน → แจ้งเตือนในแอป (มีเสียง) ถึงผู้ดูแลระบบ/ผู้จัดการไกด์/เจ้าหน้าที่ตรวจก่อนเริ่มเดิน
+   นับเฉพาะกลุ่มที่ชำระแล้วและมีไกด์ (ไม่นับเดินฟรี/ยกเลิก/คืนเงิน) · ลูกค้าไม่มา/ยกเลิกไม่คืนเงิน = จบแล้ว · ต้องมีกลุ่มที่เดินจริงหรือบันทึกไม่มาอย่างน้อย 1
+   แจ้งครั้งเดียวต่อวัน — ถ้ามีกลุ่มเพิ่มแล้วจบครบอีกครั้งจึงแจ้งใหม่ (settings.dayDone[วันที่] = จำนวนกลุ่มที่แจ้งไปแล้ว) */
+export const ALLDONE_ROLES = ['superadmin', 'admin', 'guidemgr', 'checker'];
+function dayDoneCheck(db, date) {
+  if (!date || date > today()) return;
+  const L = db.bookings.filter(b => b.date === date && b.status === 'paid' && !b.promo && !b.refund && b.trip !== 'free');
+  if (!L.length || !L.every(isDone) || !L.some(b => b.trip === 'completed' || b.trip === 'noshow')) return;
+  const D = (db.settings.dayDone ||= {}); if ((D[date] || 0) >= L.length) return;
+  D[date] = L.length; const old = addDays(today(), -30); for (const k of Object.keys(D)) if (k < old) delete D[k];
+  const ppl = L.reduce((a, b) => a + (+b.people || 0), 0), ns = L.filter(b => b.trip === 'noshow').length, pc = L.filter(b => b.trip === 'paidcancel').length;
+  const title = '✅ การเดินเสร็จสิ้นทุกกลุ่ม', body = `${fmtDate(date)} · ${L.length} กลุ่ม · ${ppl} คน${ns ? ` · ลูกค้าไม่มา ${ns} กลุ่ม` : ''}${pc ? ` · ยกเลิก ${pc} กลุ่ม` : ''} — ไกด์กดสิ้นสุดการเดินครบทุกกลุ่มแล้ว`;
+  db.$notify.push({ id: uid(), at: nowISO(), guideId: null, bookingId: '', kind: 'alldone', date, channel: 'push', to: 'roles:' + ALLDONE_ROLES.join(','), toLabel: 'ผู้ดูแลระบบ · ผู้จัดการไกด์ · เจ้าหน้าที่ตรวจ (แอป)', title, body, url: '/#admin', message: `${title}\n${body}`, status: 'pending' });
+  log(db, 'trip_end', `${title} — ${body}`);
+}
 function notifyManagers(db, title, body, bookingId) {
   db.$notify.push({ id: uid(), at: nowISO(), guideId: null, bookingId: bookingId || '', channel: 'push', to: 'roles:' + MGR_ROLES.join(','), toLabel: 'ผู้จัดการไกด์ (แอป)', title, body, url: '/#admin-today', message: `${title}\n${body}`, status: 'pending' });
 }
@@ -953,14 +968,14 @@ export const adminActions = {
     if (b.status !== 'paid' || b.trip !== 'assigned' || !b.guideId) fail('บันทึกลูกค้าไม่มาได้เฉพาะงานที่ชำระแล้วและยังไม่เริ่มเดินทาง');
     if (b.date > today()) fail('บันทึกลูกค้าไม่มาได้ตั้งแต่วันเดินป่าเป็นต้นไป');
     b.trip = 'noshow'; b.endedAt = nowISO(); b.closeNote = 'แจ้งโดย ' + db.$actor.name; gIds(b).forEach(id => moveToLast(db, id));
-    log(db, 'noshow', `ลูกค้าไม่มา ${b.code} — ไกด์ ${gNames(db, b)} ได้ค่าไกด์ตามปกติ · ย้ายไปลำดับสุดท้าย`);
+    log(db, 'noshow', `ลูกค้าไม่มา ${b.code} — ไกด์ ${gNames(db, b)} ได้ค่าไกด์ตามปกติ · ย้ายไปลำดับสุดท้าย`); dayDoneCheck(db, b.date);
     return { msg: 'บันทึกแล้ว — ส่งค่าไกด์ไปหน้าเบิกจ่าย และย้ายไกด์ไปต่อท้ายคิว' };
   },
   paidcancel(db, p) {
     need(db.$actor, 'cancel'); const b = byId(db, p.id); if (b.promo) fail('การจองโปรโมชั่นเดินฟรี ใช้ปุ่ม “ยกเลิก”');
     if (b.status !== 'paid' || isLocked({ ...b, manual: false })) fail('รายการนี้ยกเลิกไม่ได้');
     const G = gIds(b).map(id => gObj(db, id)).filter(Boolean); b.trip = 'paidcancel'; b.endedAt = nowISO(); b.closeNote = 'แจ้งโดย ' + db.$actor.name;
-    G.forEach(g => { notifyGuide(db, g, b, 'paidcancel'); moveToLast(db, g.id) });
+    G.forEach(g => { notifyGuide(db, g, b, 'paidcancel'); moveToLast(db, g.id) }); dayDoneCheck(db, b.date);
     log(db, 'paidcancel', `ลูกค้ายกเลิก ${b.code} (ไม่คืนเงิน) — ${G.length ? 'ไกด์ ' + gNames(db, b) + ' ได้ค่าไกด์ตามปกติ · ย้ายไปลำดับสุดท้าย' : 'ไม่มีไกด์ได้รับมอบหมาย'}`);
     return { msg: 'บันทึกการยกเลิกแล้ว' };
   },
@@ -1040,7 +1055,7 @@ export const adminActions = {
     const photo = str(p.photo, 200); if (photo && !/^\/img\/trips\//.test(photo)) fail('รูปไม่ถูกต้อง');
     if (db.$actor.role === 'guide' && !photo) fail('กรุณาถ่ายรูปกลุ่มก่อนสิ้นสุดการเดินทาง');
     if (photo) b.endPhoto = photo;
-    b.trip = 'completed'; b.endedAt = nowISO(); log(db, 'trip_end', `สิ้นสุดเดินทาง ${b.code} (ไกด์ ${gNames(db, b)})`);
+    b.trip = 'completed'; b.endedAt = nowISO(); log(db, 'trip_end', `สิ้นสุดเดินทาง ${b.code} (ไกด์ ${gNames(db, b)})`); dayDoneCheck(db, b.date);
     return { msg: 'สิ้นสุดการเดินทางแล้ว' };
   },
   payGuide(db, p) { // slot 1 = ไกด์หลัก (split.guide) · slot 2 = ไกด์คนที่ 2 (split.guide2)
