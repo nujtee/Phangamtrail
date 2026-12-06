@@ -307,12 +307,13 @@ function notifyGuide(db, g, b, kind) {
   const head = { paidcancel: 'ℹ️ ลูกค้ายกเลิก (คุณยังได้รับค่าไกด์ตามปกติ และคิวของคุณย้ายไปลำดับสุดท้าย)', new: '📅 งานนำเที่ยวใหม่', cancel: '❌ ยกเลิกงานนำเที่ยว', remind: '⏰ เตือนงานนำเที่ยวพรุ่งนี้', test: '🔔 ทดสอบการแจ้งเตือน', job: '📋 แจ้งงานนำเที่ยวของคุณ', promo: '🎉 ยกเลิกงาน — วันนี้เป็นวันโปรโมชั่นเดินขึ้นฟรี (ไม่มีไกด์) คิวของคุณไม่เสีย ระบบจัดงานถัดไปให้ตามคิว' }[kind];
   const why = db.$qWhy && (kind === 'new' || kind === 'cancel') ? `\n(${db.$qWhy})` : ''; // เหตุผลที่คิวขยับ เช่น ตั้งวันโปรโมชั่น
   const link = kind === 'cancel' || kind === 'paidcancel' || kind === 'promo' ? '' : `\n\nเข้าระบบไกด์ (ดูงาน/กดเริ่ม-สิ้นสุด/แจ้งไม่ว่าง):\n${SITE_URL}/#admin-mytrips`;
+  const urg = kind === 'new' && urgAsk(b); // งานเร่งด่วน → ข้อความเร่งด่วน + ให้กดรับ/ไม่รับในแอป
   const co = gIds(b).filter(x => x !== g.id).map(x => gName(db, x)), coTxt = needG(b) > 1 ? `\nกลุ่มนี้ใช้ไกด์ ${needG(b)} คน · ไกด์ร่วม: ${co.join(', ') || 'รอมอบหมาย'}` : '';
-  const msg = `[ผาแง่ม] ${head}${why}\nรหัสจอง ${b.code}\nวันที่ ${fmtDate(b.date)} เวลา ${b.time} น.\nผู้จอง ${b.name} (${b.people} คน) โทร ${b.phone}${coTxt}${link}`;
+  const msg = `[ผาแง่ม] ${urg ? URG_MSG + `\nกด “รับงาน” หรือ “ไม่รับงาน” ในแอปภายใน ${URG_ACK_MIN} นาที (ไม่ตอบ = ส่งต่อไกด์คนถัดไป)` : head}${why}\nรหัสจอง ${b.code}\nวันที่ ${fmtDate(b.date)} เวลา ${b.time} น.\nผู้จอง ${b.name} (${b.people} คน) โทร ${b.phone}${coTxt}${link}`;
   const base = { at: nowISO(), guideId: g.id, bookingId: b.id || '', message: msg, status: 'pending' };
   db.$notify.push({ ...base, id: uid(), channel: 'line', to: g.lineUserId || '', toLabel: g.line || '' });
-  if (g.email) db.$notify.push({ ...base, id: uid(), channel: 'email', to: g.email, toLabel: g.email, subject: `[ผาแง่ม] ${head} ${b.code}` });
-  db.$notify.push({ ...base, id: uid(), channel: 'push', to: 'guide:' + g.id, toLabel: 'แอป', title: head.replace(/\s*\(.*\)$/, ''), body: `${b.code} · ${fmtDateS(b.date)} ${b.time} น. · ${b.name} (${b.people} คน)`, url: '/#admin-today' });
+  if (g.email) db.$notify.push({ ...base, id: uid(), channel: 'email', to: g.email, toLabel: g.email, subject: `[ผาแง่ม] ${urg ? '🚨 งานเร่งด่วน' : head} ${b.code}` });
+  db.$notify.push({ ...base, id: uid(), channel: 'push', to: 'guide:' + g.id, toLabel: 'แอป', title: urg ? '🚨 มีการจองเร่งด่วน — กดรับ/ไม่รับงาน' : head.replace(/\s*\(.*\)$/, ''), body: `${urg ? 'ให้ไปพบลูกค้าที่จุดนัดพบ ด่วนที่สุด · ' : ''}${b.code} · ${fmtDateS(b.date)} ${b.time} น. · ${b.name} (${b.people} คน)`, url: '/#admin-today', ...(urg ? { sticky: true, kind: 'urgent' } : {}) });
 }
 /* แจ้งเตือนในแอปถึงผู้จัดการไกด์/ผู้ดูแลระบบ */
 const MGR_ROLES = ['guidemgr', 'admin', 'superadmin'];
@@ -340,6 +341,44 @@ function dayDoneCheck(db, date) {
   const title = '✅ การเดินเสร็จสิ้นทุกกลุ่ม', body = `${fmtDate(date)} · ${L.length} กลุ่ม · ${ppl} คน${ns ? ` · ลูกค้าไม่มา ${ns} กลุ่ม` : ''}${pc ? ` · ยกเลิก ${pc} กลุ่ม` : ''} — ไกด์กดสิ้นสุดการเดินครบทุกกลุ่มแล้ว`;
   db.$notify.push({ id: uid(), at: nowISO(), guideId: null, bookingId: '', kind: 'alldone', date, channel: 'push', to: 'roles:' + ALLDONE_ROLES.join(','), toLabel: 'ผู้ดูแลระบบ · ผู้จัดการไกด์ · เจ้าหน้าที่ตรวจ (แอป)', title, body, url: '/#admin', message: `${title}\n${body}`, status: 'pending' });
   log(db, 'trip_end', `${title} — ${body}`);
+}
+/* ===== งานเร่งด่วน: ไกด์ต้องกด "รับงาน" หรือ "ไม่รับงาน" ภายใน URG_ACK_MIN นาที (6 ธ.ค.) =====
+   b.uack = { guideId: { st: 'wait'|'ok'|'no'|'timeout', at, exp, endAt } } · ไม่รับ/หมดเวลา → ข้ามไกด์คนนี้สำหรับงานนี้ (b.declined)
+   + ย้ายไปท้ายคิวเร่งด่วนของวันนั้น (settings.urgPen) → จัดไกด์คนถัดไป (แจ้งเตือนใหม่) · คิวปกติไม่เปลี่ยน */
+export const URG_MSG = '🚨 มีการจองเร่งด่วนเกิดขึ้น ให้ไปพบลูกค้าที่จุดนัดพบ ด่วนที่สุด';
+const urgAsk = b => !!b.urgent && b.status === 'paid' && !b.promo && b.trip === 'assigned' && atBKK(b.date, b.time).getTime() + 3600e3 > Date.now();
+export function urgentFor(db, gid) {
+  return db.bookings.filter(b => urgAsk(b) && b.uack?.[gid]?.st === 'wait' && hasGuide(b, gid)).map(b => ({ id: b.id, code: b.code, date: b.date, time: b.time, people: b.people, pax: b.pax, name: b.name, phone: b.phone, note: b.note || '', two: needG(b) > 1, exp: b.uack[gid].exp, at: b.uack[gid].at, msg: URG_MSG }));
+}
+export const urgentDue = db => db.bookings.some(b => b.uack && Object.values(b.uack).some(x => x.st === 'wait' && Date.parse(x.exp) <= Date.now()));
+function urgentRelease(db, b, gid, how) {
+  const g = gObj(db, gid), nm = g ? `${g.firstName} ${g.lastName}` : gid, reason = how === 'no' ? 'ไม่รับงานเร่งด่วน' : `ไม่ตอบรับงานเร่งด่วนภายใน ${URG_ACK_MIN} นาที`;
+  Object.assign(b.uack[gid], { st: how, endAt: nowISO() });
+  (b.declined ||= []).push({ guideId: gid, reason, byName: how === 'no' ? nm : 'ระบบ', at: nowISO(), urgent: true }); b.manual = false;
+  if (b.rlock) b.rlock = b.rlock.filter(x => x !== gid);
+  const P = (db.settings.urgPen ||= {}); P[b.date] = [...(P[b.date] || []).filter(x => x !== gid), gid]; const old = addDays(today(), -7); for (const k of Object.keys(P)) if (k < old) delete P[k];
+  const res = rerunFrom(db, qKey(b)), ng = gIds(b).filter(x => x !== gid).map(x => gName(db, x)).join(', ');
+  log(db, 'decline', `${how === 'no' ? '🙅 ' + nm + ' ไม่รับงานเร่งด่วน' : '⏰ ' + nm + ' ไม่ตอบรับงานเร่งด่วนภายใน ' + URG_ACK_MIN + ' นาที'} ${b.code} (${fmtDateS(b.date)} ${b.time} น.) → ย้ายไปท้ายคิวเร่งด่วนวันนั้น (คิวปกติไม่เปลี่ยน) · ส่งต่อ ${ng || 'รอมอบหมาย'}`);
+  notifyManagers(db, how === 'no' ? '🙅 ไกด์ไม่รับงานเร่งด่วน' : '⏰ ไกด์ไม่ตอบรับงานเร่งด่วน', `${nm} · ${b.code} · ${fmtDateS(b.date)} ${b.time} น. → ส่งต่อ ${ng || 'ยังไม่มีไกด์ว่าง'}`, b.id);
+  res.filter(c => c.short).forEach(c => notifyManagers(db, '⚠️ มีงานที่ยังไม่มีไกด์', `${c.b.code} · ${fmtDateS(c.b.date)} ${c.b.time} น. · ${c.b.people} คน`, c.b.id));
+  return res;
+}
+export function urgentInit(db) { // ครั้งเดียวตอนเปิดใช้: งานเร่งด่วนที่มอบหมายไว้ก่อนมีระบบตอบรับ = ถือว่ารับงานแล้ว (ไม่เด้ง/ไม่หมดเวลา)
+  if (db.settings.urgAckV1) return false; db.settings.urgAckV1 = true;
+  for (const b of db.bookings) if (urgAsk(b) && !b.uack) b.uack = Object.fromEntries(gIds(b).map(id => [id, { st: 'ok', at: nowISO(), legacy: true }]));
+  return true;
+}
+export function urgentTick(db) { // เรียกหลังทุกคำสั่ง (engine.run): หมดเวลา → ส่งต่อ · ไกด์ใหม่ของงานเร่งด่วน → เริ่มนับเวลาตอบรับ
+  const now = Date.now();
+  for (const b of db.bookings) {
+    if (!b.uack && !urgAsk(b)) continue;
+    const U = (b.uack ||= {}), ids = gIds(b);
+    for (const [gid, x] of Object.entries(U)) if (x.st === 'wait' && !ids.includes(gid)) delete U[gid]; // ถูกย้ายออกจากงานแล้ว
+    if (!urgAsk(b)) { for (const x of Object.values(U)) if (x.st === 'wait') { x.st = 'ok'; x.endAt = nowISO(); x.auto = true } continue } // เริ่มเดินแล้ว/ยกเลิก → ปิดคำขอ
+    for (const [gid, x] of Object.entries(U)) if (x.st === 'wait' && Date.parse(x.exp) <= now && hasGuide(b, gid)) urgentRelease(db, b, gid, 'timeout');
+    for (const gid of gIds(b)) if (!U[gid]) U[gid] = { st: 'wait', at: new Date(now).toISOString(), exp: new Date(now + URG_ACK_MIN * 60e3).toISOString() };
+    if (!Object.keys(U).length) delete b.uack;
+  }
 }
 function notifyManagers(db, title, body, bookingId) {
   db.$notify.push({ id: uid(), at: nowISO(), guideId: null, bookingId: bookingId || '', channel: 'push', to: 'roles:' + MGR_ROLES.join(','), toLabel: 'ผู้จัดการไกด์ (แอป)', title, body, url: '/#admin-today', message: `${title}\n${body}`, status: 'pending' });
@@ -383,6 +422,14 @@ function streamNext(db, ptr, b, skip) {
 export const SB_N = 2, SB_SKIP = 2;
 const urgH = db => +(db.settings.urgentHours ?? 12);
 export const isUrgentAt = (db, date, time, at = Date.now()) => urgH(db) > 0 && atBKK(date, time).getTime() - at < urgH(db) * 3600e3;
+/* ท้ายคิวเร่งด่วน (6 ธ.ค.): ไกด์ที่ไม่รับงานเร่งด่วน/ไม่ตอบภายในเวลา → ย้ายไปท้ายคิวเร่งด่วนของวันนั้น (คิวปกติไม่เปลี่ยน)
+   settings.urgPen = { วันที่: [guideId ตามลำดับที่เสียคิว] } — งานเร่งด่วนวันนั้นข้ามคนกลุ่มนี้ก่อน ถ้าไม่มีคนอื่นว่างจึงใช้ (ตามลำดับที่เสียคิว) */
+export const URG_ACK_MIN = 5;
+const urgPenOf = (db, date) => (db.settings.urgPen || {})[date] || [];
+function urgNext(db, p, b, skip) {
+  const pen = urgPenOf(db, b.date), sk = [].concat(skip || []);
+  return streamNext(db, p, b, [...sk, ...pen]) || pen.map(id => activeGuides(db).find(g => g.id === id)).find(g => g && !sk.includes(g.id) && !guideBlocked(db, g.id, b.date, b.time, b.id, b)) || null;
+}
 export function dayQueue(db, date) {
   const G = activeGuides(db); if (!G.length) return null;
   const main = b => [b.guide2Id, b.guideId].find(id => id && G.some(g => g.id === id));
@@ -390,13 +437,14 @@ export function dayQueue(db, date) {
   const lastN = [...live].reverse().find(b => !b.urgent && !b.manual && main(b)), last = lastN ? main(lastN) : null;
   const day = live.filter(b => b.date === date), on = b => b.trip !== 'paidcancel';
   const nBusy = new Set(day.filter(b => !b.urgent && on(b)).flatMap(gIds)), uBusy = new Set(day.filter(b => b.urgent && on(b)).flatMap(gIds));
-  const i = last ? G.findIndex(g => g.id === last) : -1, urg = [], sb = [];
-  for (let k = 1; k <= G.length && sb.length < SB_N; k++) {
-    const g = G[(i + k + G.length) % G.length]; if (nBusy.has(g.id) || unavailOn(db, g.id, date)) continue;
+  const i = last ? G.findIndex(g => g.id === last) : -1, urg = [], sb = [], pen = urgPenOf(db, date);
+  const R0 = G.map((_, k) => G[(i + 1 + k + G.length) % G.length]), R = [...R0.filter(g => !pen.includes(g.id)), ...pen.map(id => R0.find(g => g.id === id)).filter(Boolean)]; // คนที่เสียคิวเร่งด่วนไปอยู่ท้าย
+  for (const g of R) {
+    if (sb.length >= SB_N) break; if (nBusy.has(g.id) || unavailOn(db, g.id, date)) continue;
     if (urg.length < SB_SKIP) { urg.push(g.id); continue }
     if (!uBusy.has(g.id)) sb.push(g.id);
   }
-  return { last, lastDate: lastN?.date || null, urg, sb: day.length ? sb : [], n: day.filter(b => !b.urgent).length, u: day.filter(b => b.urgent).length };
+  return { last, lastDate: lastN?.date || null, urg, sb: day.length ? sb : [], n: day.filter(b => !b.urgent).length, u: day.filter(b => b.urgent).length, pen };
 }
 export const standbyFor = (db, date) => dayQueue(db, date)?.sb || [];
 export function standbyMap(db, from, to) { const m = {}; [...new Set(db.bookings.filter(b => b.date >= from && b.date <= to && b.status !== 'cancelled' && b.qn != null).map(b => b.date))].forEach(d => { const x = standbyFor(db, d); if (x.length) m[d] = x }); return m }
@@ -418,7 +466,7 @@ function rerunFrom(db, startKey) {
   const place = (b, p) => { // จัดไกด์ให้งาน b ต่อจากไกด์ p ในคิววน → คืนไกด์คนสุดท้ายที่ใช้
     const n = needG(b), keep = (keepM.get(b.id) || []).filter(id => gObj(db, id) && !guideBlocked(db, id, b.date, b.time, b.id, b)), got = [];
     if (b.rlock) b.rlock = keep; // ไกด์สำรองที่รับงานแล้ว = ล็อกไว้ ไม่ถูกย้ายออก
-    for (let i = keep.length; i < n; i++) { const g = streamNext(db, p, b, [...got, ...keep]); if (!g) break; got.push(g.id); p = g.id }
+    for (let i = keep.length; i < n; i++) { const g = b.urgent ? urgNext(db, p, b, [...got, ...keep]) : streamNext(db, p, b, [...got, ...keep]); if (!g) break; got.push(g.id); p = g.id }
     got.push(...keep);
     for (const g of preGuides(db, b.date)) { if (got.length >= n) break; if (!got.includes(g.id) && !guideBlocked(db, g.id, b.date, b.time, b.id, b)) got.push(g.id) } // สำรองที่เปิดล่วงหน้าวันนั้น (ต่อจากไกด์หลัก)
     b.guideId = got[0] || null; b.guide2Id = got[1] || null; b.trip = got.length ? 'assigned' : 'unassigned';
@@ -630,6 +678,7 @@ export function adminState(db, actor) {
       unavail: db.unavail.filter(u => u.guideId === actor.guideId),
       standby: Object.entries(standbyMap(db, today(), addDays(today(), 120))).filter(([, ids]) => ids.includes(actor.guideId)).map(([date, ids]) => ({ date, with: ids.filter(id => id !== actor.guideId).map(id => gObj(db, id)).filter(Boolean).map(g => ({ name: `${g.firstName} ${g.lastName}`, phone: g.phone || '' })) })), // เวรรอช่วยเหลือฉุกเฉินของฉัน
       bookings: db.bookings.filter(b => hasGuide(b, actor.guideId) && b.status !== 'cancelled'), audit: [],
+      urgent: urgentFor(db, actor.guideId), // งานเร่งด่วนที่รอกดรับ/ไม่รับ
       reqs: db.bookings.filter(b => pendReq(b).some(r => r.gid === actor.guideId)).map(b => { const r = pendReq(b).find(x => x.gid === actor.guideId); return { id: b.id, code: b.code, date: b.date, time: b.time, people: b.people, two: needG(b) > 1, fee: slotFee(b), exp: r.exp, at: r.at } }), // คำขอเปิดใช้ไกด์สำรองที่รอตอบ
       notifications: db.notifications.filter(n => n.guideId === actor.guideId && n.channel === 'push').slice(0, 100).map(n => ({ id: n.id, at: n.at, title: n.title, body: n.body, message: n.message, kind: n.kind || '', from: n.fromName || '', url: n.url || '' })),
     };
@@ -1046,7 +1095,7 @@ export const adminActions = {
     const photo = str(p.photo, 200); if (photo && !/^\/img\/trips\//.test(photo)) fail('รูปไม่ถูกต้อง');
     if (db.$actor.role === 'guide' && !photo) fail('กรุณาถ่ายรูปกลุ่มก่อนเริ่มเดินทาง');
     if (photo) b.startPhoto = photo;
-    b.trip = 'started'; b.startedAt = nowISO(); b.startedBy = db.$actor.name; log(db, 'trip_start', `เริ่มเดินทาง ${b.code} (ไกด์ ${gNames(db, b)})`);
+    b.trip = 'started'; b.startedAt = nowISO(); b.startedBy = db.$actor.name; for (const x of Object.values(b.uack || {})) if (x.st === 'wait') { x.st = 'ok'; x.endAt = nowISO(); x.auto = true } log(db, 'trip_start', `เริ่มเดินทาง ${b.code} (ไกด์ ${gNames(db, b)})`);
     return { msg: 'บันทึกเวลาเริ่มเดินทางแล้ว' };
   },
   tripEnd(db, p) {
@@ -1148,6 +1197,20 @@ export const adminActions = {
     need(db.$actor, 'assign');
     const un = db.bookings.filter(b => b.status === 'paid' && b.qn != null && ['unassigned', 'assigned'].includes(b.trip) && missingG(b) > 0 && b.date >= today());
     const n = un.length ? rerunFrom(db, un.map(qKey).sort()[0]).length : 0; return { msg: `จัดคิวใหม่ ${n} งาน` };
+  },
+  urgentAck(db, p) { // ไกด์กด "รับงาน" งานเร่งด่วน
+    const b = byId(db, p.id), gid = db.$actor.guideId, x = b.uack?.[gid];
+    if (!gid || !hasGuide(b, gid) || !x) fail('งานนี้ไม่ได้อยู่กับคุณแล้ว');
+    if (x.st === 'ok') return { msg: 'รับงานแล้ว' }; if (x.st !== 'wait') fail('หมดเวลาตอบรับ — งานถูกส่งให้ไกด์คนถัดไปแล้ว');
+    Object.assign(x, { st: 'ok', endAt: nowISO() }); const g = gObj(db, gid);
+    log(db, 'assign', `✅ ${g.firstName} ${g.lastName} รับงานเร่งด่วน ${b.code} (${fmtDateS(b.date)} ${b.time} น.)`);
+    notifyManagers(db, '✅ ไกด์รับงานเร่งด่วนแล้ว', `${g.firstName} ${g.lastName} · ${b.code} · ${fmtDateS(b.date)} ${b.time} น. · ${b.people} คน`, b.id);
+    return { msg: 'รับงานแล้ว — ไปพบลูกค้าที่จุดนัดพบด่วนที่สุด' };
+  },
+  urgentDecline(db, p) { // ไกด์กด "ไม่รับงาน" → ไกด์คิวถัดไป · ย้ายไปท้ายคิวเร่งด่วนวันนั้น
+    const b = byId(db, p.id), gid = db.$actor.guideId, x = b.uack?.[gid];
+    if (!gid || !hasGuide(b, gid) || !x) fail('งานนี้ไม่ได้อยู่กับคุณแล้ว'); if (x.st !== 'wait') fail(x.st === 'ok' ? 'คุณกดรับงานนี้แล้ว — ถ้าไปไม่ได้ให้ติดต่อผู้จัดการไกด์' : 'หมดเวลาตอบรับแล้ว');
+    urgentRelease(db, b, gid, 'no'); return { msg: 'ไม่รับงาน — ส่งงานให้ไกด์คนถัดไปแล้ว' };
   },
   decline(db, p) {
     const b = byId(db, p.id); if (!ownTrip(db, b)) fail('ไม่ใช่งานของคุณ');

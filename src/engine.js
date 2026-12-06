@@ -1,6 +1,6 @@
 // Durable Object: ทุกคำสั่งถูกประมวลผลทีละคำสั่ง (ไม่มีการจองชนกัน) และบันทึกลง SQLite ของ Durable Object
 import { DurableObject } from 'cloudflare:workers';
-import { seedState, publicState, adminState, publicActions, adminActions, expirePending, sendReminders, lateStartAlerts, reserveTick, ledgerSync, migrateTaxSplit, ALLDONE_ROLES, UserError, uid, nowISO, ROLES, PERM, easyslipVerify, slipRecheckApply } from './core.js';
+import { seedState, publicState, adminState, publicActions, adminActions, expirePending, sendReminders, lateStartAlerts, reserveTick, ledgerSync, migrateTaxSplit, ALLDONE_ROLES, urgentTick, urgentFor, urgentDue, urgentInit, UserError, uid, nowISO, ROLES, PERM, easyslipVerify, slipRecheckApply } from './core.js';
 
 const COLLS = ['guides', 'users', 'bookings', 'unavail'];
 const COUNTERS = ['rotSeq', 'lastGuideId', 'seq', 'lastReminder'];
@@ -73,6 +73,7 @@ export class Engine extends DurableObject {
     if (db.settings.vehicleFee === undefined) { db.settings.vehicleFee = 30; this.persist() } // ค่ารถเข้าอุทยาน (ค่าเริ่มต้น)
     if (db.settings.motoFee === undefined) { db.settings.motoFee = 20; this.persist() } // ค่ารถจักรยานยนต์เข้าอุทยาน (ค่าเริ่มต้น)
     if (db.settings.shuttleFee === undefined) { db.settings.shuttleFee = 40; this.persist() } // ค่ารถรับส่ง ต่อคน (ค่าเริ่มต้น)
+    if (urgentInit(db)) this.persist(); // ระบบตอบรับงานเร่งด่วน: งานเดิมถือว่ารับแล้ว
     if (!db.settings.taxSplitV1) { // แยกสำรองภาษีออกจากค่าอุทยาน (ครั้งเดียว) → ลงสมุดรายวันส่วนที่เปลี่ยน (ถ้าเปิดใช้)
       Object.assign(db, { $actor: { id: '-', name: 'ระบบ', role: 'system' }, $audit: [], $notify: [], $ledger: [], $ledgerUpd: [], $ledgerReset: false });
       migrateTaxSplit(db); if (db.acct?.on) try { ledgerSync(db) } catch (e) { console.error('ledgerSync taxSplit', e) }
@@ -128,7 +129,7 @@ export class Engine extends DurableObject {
     const db = await this.load(); db.$actor = actor; db.$audit = []; db.$notify = []; db.$ledger = []; db.$ledgerUpd = []; db.$ledgerReset = false;
     try {
       const out = await fn(db);
-      if (db.$actor) { const a = db.$actor; db.$actor = { id: '-', name: 'ระบบ', role: 'system' }; try { reserveTick(db) } catch (e) { console.error('reserveTick', e) } finally { db.$actor = a } } // ไกด์สำรอง: หมดเวลา/ส่งคำขอคนถัดไป
+      if (db.$actor) { const a = db.$actor; db.$actor = { id: '-', name: 'ระบบ', role: 'system' }; try { reserveTick(db) } catch (e) { console.error('reserveTick', e) } try { urgentTick(db) } catch (e) { console.error('urgentTick', e) } finally { db.$actor = a } } // ไกด์สำรอง: หมดเวลา/ส่งคำขอคนถัดไป
       if (db.acct?.on) try { ledgerSync(db) } catch (e) { console.error('ledgerSync', e) } // สมุดรายวัน: ลงรายการจากการจองอัตโนมัติ
       this.persist(); const pending = db.$notify; db.$audit = []; db.$notify = [];
       if (db.$r2Wipe) { const pre = db.$r2Wipe; db.$r2Wipe = null; this.ctx.waitUntil(this.wipeR2(pre)) } // ลบรูปสลิป/รูปกลุ่ม/หลักฐานบัญชีใน R2
@@ -174,7 +175,7 @@ export class Engine extends DurableObject {
       : t.startsWith('user:') ? db.users.filter(u => u.active && u.id === t.slice(5)) : [];
     const subs = (await this.ctx.storage.get('pushsubs')) || [], mine = subs.filter(x => users.some(u => u.id === x.userId));
     if (!mine.length) return users.length ? 'ยังไม่ได้เปิดแจ้งเตือนในแอป' : t.startsWith('guide:') ? 'ไกด์ยังไม่มีบัญชีเข้าแอป' : 'ไม่มีผู้รับ';
-    const item = { id: uid(), title: n.title || 'ผาแง่ม', body: n.body || n.message || '', url: n.url || '/#admin', at: nowISO() };
+    const item = { id: uid(), title: n.title || 'ผาแง่ม', body: n.body || n.message || '', url: n.url || '/#admin', at: nowISO(), ...(n.sticky ? { sticky: true } : {}), ...(n.kind ? { kind: n.kind } : {}) };
     for (const u of users) { const k = 'inbox:' + u.id, box = (await this.ctx.storage.get(k)) || []; box.push(item); await this.ctx.storage.put(k, box.slice(-20)) }
     let ok = 0; const dead = [];
     for (const sub of mine) { const st = await this.webPush(sub.endpoint).catch(() => 0); if (st >= 200 && st < 300) ok++; else if (st === 404 || st === 410) dead.push(sub.endpoint) }
@@ -248,8 +249,14 @@ export class Engine extends DurableObject {
       if (path.startsWith('/api/admin/')) {
         const actor = await this.actorOf(req); if (!actor) return json({ error: 'กรุณาเข้าสู่ระบบ' }, 401);
         if (path === '/api/admin/state') { const db = await this.load(); return json(this.stateFor(db, actor)) }
+        if (path === '/api/admin/urgent') { // งานเร่งด่วนที่รอไกด์กดรับ/ไม่รับ (แอปไกด์ตรวจทุก 15 วินาที) · ถึงเวลา → ส่งต่อคนถัดไปทันที
+          if (actor.role !== 'guide') return json({ items: [] });
+          if (urgentDue(await this.load())) await this.run({ id: '-', name: 'ระบบ', role: 'system' }, () => ({}));
+          return json({ items: urgentFor(await this.load(), actor.guideId), now: new Date().toISOString() });
+        }
         if (path === '/api/admin/alerts') { // แจ้งเตือนในแอป (มีเสียง): การเดินเสร็จสิ้นทุกกลุ่ม — ย้อนหลัง 18 ชม.
           if (!ALLDONE_ROLES.includes(actor.role)) return json({ items: [] });
+          if (urgentDue(await this.load())) await this.run({ id: '-', name: 'ระบบ', role: 'system' }, () => ({})); // งานเร่งด่วนหมดเวลาตอบรับ → ส่งต่อ
           const db = await this.load(), since = Date.now() - 18 * 3600e3;
           return json({ items: db.notifications.filter(n => n.kind === 'alldone' && Date.parse(n.at) > since).slice(0, 5).map(n => ({ id: n.id, at: n.at, title: n.title, body: n.body, date: n.date })) });
         }
