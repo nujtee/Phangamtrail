@@ -1,6 +1,6 @@
 // Durable Object: ทุกคำสั่งถูกประมวลผลทีละคำสั่ง (ไม่มีการจองชนกัน) และบันทึกลง SQLite ของ Durable Object
 import { DurableObject } from 'cloudflare:workers';
-import { seedState, publicState, adminState, publicActions, adminActions, expirePending, sendReminders, lateStartAlerts, reserveTick, ledgerSync, UserError, uid, nowISO, ROLES, PERM, easyslipVerify, slipRecheckApply } from './core.js';
+import { seedState, publicState, adminState, publicActions, adminActions, expirePending, sendReminders, lateStartAlerts, reserveTick, ledgerSync, migrateTaxSplit, UserError, uid, nowISO, ROLES, PERM, easyslipVerify, slipRecheckApply } from './core.js';
 
 const COLLS = ['guides', 'users', 'bookings', 'unavail'];
 const COUNTERS = ['rotSeq', 'lastGuideId', 'seq', 'lastReminder'];
@@ -73,6 +73,11 @@ export class Engine extends DurableObject {
     if (db.settings.vehicleFee === undefined) { db.settings.vehicleFee = 30; this.persist() } // ค่ารถเข้าอุทยาน (ค่าเริ่มต้น)
     if (db.settings.motoFee === undefined) { db.settings.motoFee = 20; this.persist() } // ค่ารถจักรยานยนต์เข้าอุทยาน (ค่าเริ่มต้น)
     if (db.settings.shuttleFee === undefined) { db.settings.shuttleFee = 40; this.persist() } // ค่ารถรับส่ง ต่อคน (ค่าเริ่มต้น)
+    if (!db.settings.taxSplitV1) { // แยกสำรองภาษีออกจากค่าอุทยาน (ครั้งเดียว) → ลงสมุดรายวันส่วนที่เปลี่ยน (ถ้าเปิดใช้)
+      Object.assign(db, { $actor: { id: '-', name: 'ระบบ', role: 'system' }, $audit: [], $notify: [], $ledger: [], $ledgerUpd: [], $ledgerReset: false });
+      migrateTaxSplit(db); if (db.acct?.on) try { ledgerSync(db) } catch (e) { console.error('ledgerSync taxSplit', e) }
+      this.persist(); db.$audit = []; db.$notify = []; db.$actor = null;
+    }
     if (db.settings.extraGuideFee === undefined) { db.settings.extraGuideFee = +db.settings.split?.guide || 700; this.persist() } // ค่าไกด์เพิ่ม (กลุ่มเกินจำนวนต่อไกด์)
     if (db.users.some(u => !u.no)) this.persist();
     if (!db.settings.slot1) { db.settings.maxGroupsPerSlot = 1; db.settings.slot1 = true; this.persist() } // รอบละ 1 กลุ่ม — จองแล้วรอบนั้นเต็ม (ผู้ใช้เลือก 1 ธ.ค. 69 · ครั้งเดียว ปรับได้ที่ตั้งค่า)
