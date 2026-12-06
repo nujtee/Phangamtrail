@@ -344,7 +344,7 @@ function dayDoneCheck(db, date) {
 }
 /* ===== งานเร่งด่วน: ไกด์ต้องกด "รับงาน" หรือ "ไม่รับงาน" ภายใน URG_ACK_MIN นาที (6 ธ.ค.) =====
    b.uack = { guideId: { st: 'wait'|'ok'|'no'|'timeout', at, exp, endAt } } · ไม่รับ/หมดเวลา → ข้ามไกด์คนนี้สำหรับงานนี้ (b.declined)
-   + ย้ายไปท้ายคิวเร่งด่วนของวันนั้น (settings.urgPen) → จัดไกด์คนถัดไป (แจ้งเตือนใหม่) · คิวปกติไม่เปลี่ยน */
+   + ต่อท้ายคิวเร่งด่วนทั้งหมด (settings.urgPen) → จัดไกด์คนถัดไป (แจ้งเตือนใหม่) · คิวปกติไม่เปลี่ยน */
 export const URG_MSG = '🚨 มีการจองเร่งด่วนเกิดขึ้น ให้ไปพบลูกค้าที่จุดนัดพบ ด่วนที่สุด';
 const urgAsk = b => !!b.urgent && b.status === 'paid' && !b.promo && b.trip === 'assigned' && atBKK(b.date, b.time).getTime() + 3600e3 > Date.now();
 export function urgentFor(db, gid) {
@@ -356,9 +356,9 @@ function urgentRelease(db, b, gid, how) {
   Object.assign(b.uack[gid], { st: how, endAt: nowISO() });
   (b.declined ||= []).push({ guideId: gid, reason, byName: how === 'no' ? nm : 'ระบบ', at: nowISO(), urgent: true }); b.manual = false;
   if (b.rlock) b.rlock = b.rlock.filter(x => x !== gid);
-  const P = (db.settings.urgPen ||= {}); P[b.date] = [...(P[b.date] || []).filter(x => x !== gid), gid]; const old = addDays(today(), -7); for (const k of Object.keys(P)) if (k < old) delete P[k];
+  db.settings.urgPen = [...urgPenList(db).filter(x => x.g !== gid), { g: gid, at: nowISO() }]; // ต่อท้ายคนสุดท้ายของคิวเร่งด่วนทั้งหมด
   const res = rerunFrom(db, qKey(b)), ng = gIds(b).filter(x => x !== gid).map(x => gName(db, x)).join(', ');
-  log(db, 'decline', `${how === 'no' ? '🙅 ' + nm + ' ไม่รับงานเร่งด่วน' : '⏰ ' + nm + ' ไม่ตอบรับงานเร่งด่วนภายใน ' + URG_ACK_MIN + ' นาที'} ${b.code} (${fmtDateS(b.date)} ${b.time} น.) → ย้ายไปท้ายคิวเร่งด่วนวันนั้น (คิวปกติไม่เปลี่ยน) · ส่งต่อ ${ng || 'รอมอบหมาย'}`);
+  log(db, 'decline', `${how === 'no' ? '🙅 ' + nm + ' ไม่รับงานเร่งด่วน' : '⏰ ' + nm + ' ไม่ตอบรับงานเร่งด่วนภายใน ' + URG_ACK_MIN + ' นาที'} ${b.code} (${fmtDateS(b.date)} ${b.time} น.) → ย้ายไปต่อท้ายคิวเร่งด่วน (คิวปกติไม่เปลี่ยน) · ส่งต่อ ${ng || 'รอมอบหมาย'}`);
   notifyManagers(db, how === 'no' ? '🙅 ไกด์ไม่รับงานเร่งด่วน' : '⏰ ไกด์ไม่ตอบรับงานเร่งด่วน', `${nm} · ${b.code} · ${fmtDateS(b.date)} ${b.time} น. → ส่งต่อ ${ng || 'ยังไม่มีไกด์ว่าง'}`, b.id);
   res.filter(c => c.short).forEach(c => notifyManagers(db, '⚠️ มีงานที่ยังไม่มีไกด์', `${c.b.code} · ${fmtDateS(c.b.date)} ${c.b.time} น. · ${c.b.people} คน`, c.b.id));
   return res;
@@ -369,7 +369,7 @@ export function urgentInit(db) { // ครั้งเดียวตอนเ�
   return true;
 }
 export function urgentTick(db) { // เรียกหลังทุกคำสั่ง (engine.run): หมดเวลา → ส่งต่อ · ไกด์ใหม่ของงานเร่งด่วน → เริ่มนับเวลาตอบรับ
-  const now = Date.now();
+  const now = Date.now(); urgPenSweep(db);
   for (const b of db.bookings) {
     if (!b.uack && !urgAsk(b)) continue;
     const U = (b.uack ||= {}), ids = gIds(b);
@@ -379,6 +379,7 @@ export function urgentTick(db) { // เรียกหลังทุกคำ�
     for (const gid of gIds(b)) if (!U[gid]) U[gid] = { st: 'wait', at: new Date(now).toISOString(), exp: new Date(now + URG_ACK_MIN * 60e3).toISOString() };
     if (!Object.keys(U).length) delete b.uack;
   }
+  urgPenSweep(db);
 }
 function notifyManagers(db, title, body, bookingId) {
   db.$notify.push({ id: uid(), at: nowISO(), guideId: null, bookingId: bookingId || '', channel: 'push', to: 'roles:' + MGR_ROLES.join(','), toLabel: 'ผู้จัดการไกด์ (แอป)', title, body, url: '/#admin-today', message: `${title}\n${body}`, status: 'pending' });
@@ -422,12 +423,22 @@ function streamNext(db, ptr, b, skip) {
 export const SB_N = 2, SB_SKIP = 2;
 const urgH = db => +(db.settings.urgentHours ?? 12);
 export const isUrgentAt = (db, date, time, at = Date.now()) => urgH(db) > 0 && atBKK(date, time).getTime() - at < urgH(db) * 3600e3;
-/* ท้ายคิวเร่งด่วน (6 ธ.ค.): ไกด์ที่ไม่รับงานเร่งด่วน/ไม่ตอบภายในเวลา → ย้ายไปท้ายคิวเร่งด่วนของวันนั้น (คิวปกติไม่เปลี่ยน)
-   settings.urgPen = { วันที่: [guideId ตามลำดับที่เสียคิว] } — งานเร่งด่วนวันนั้นข้ามคนกลุ่มนี้ก่อน ถ้าไม่มีคนอื่นว่างจึงใช้ (ตามลำดับที่เสียคิว) */
+/* ท้ายคิวเร่งด่วน (6 ธ.ค.): ไกด์ที่ไม่รับงานเร่งด่วน/ไม่ตอบภายในเวลา → ต่อท้ายคนสุดท้ายของคิวเร่งด่วนทั้งหมด (ไม่จำกัดวัน · คิวปกติไม่เปลี่ยน)
+   settings.urgPen = [{ g: guideId, at }] เรียงตามลำดับที่เสียคิว — งานเร่งด่วนทุกวันให้ไกด์คนอื่นก่อน (ถ้าไม่มีคนอื่นว่างจึงใช้ ตามลำดับที่เสียคิว)
+   กลับเข้าลำดับปกติเมื่อ: ไกด์หลักคนอื่นทุกคนได้รับงานเร่งด่วน (ถูกเรียก) หลังเวลาที่เสียคิวครบคนละครั้ง หรือไกด์คนนี้ได้รับงานเร่งด่วนอีกครั้ง */
 export const URG_ACK_MIN = 5;
-const urgPenOf = (db, date) => (db.settings.urgPen || {})[date] || [];
+const urgPenList = db => { const P = db.settings.urgPen; if (Array.isArray(P)) return P; // แปลงรูปแบบเดิม (รายวัน) ครั้งเดียว
+  const L = []; for (const ids of Object.values(P || {})) for (const g of ids) if (!L.some(x => x.g === g)) L.push({ g, at: nowISO() }); db.settings.urgPen = L; return L };
+const urgPenOf = db => urgPenList(db).map(x => x.g);
+function urgPenSweep(db) { // คืนลำดับเมื่อทุกคนข้างหน้าได้รับงานเร่งด่วนครบ
+  const L = urgPenList(db); if (!L.length) return;
+  const asked = db.bookings.flatMap(b => Object.entries(b.uack || {}).filter(([, x]) => !x.legacy).map(([g, x]) => ({ g, at: x.at })));
+  const main = activeGuides(db).map(g => g.id);
+  db.settings.urgPen = L.filter(e => { if (!main.includes(e.g)) return false; const after = new Set(asked.filter(a => a.at >= e.at).map(a => a.g));
+    if (after.has(e.g)) return false; return !main.filter(id => id !== e.g).every(id => after.has(id)) });
+}
 function urgNext(db, p, b, skip) {
-  const pen = urgPenOf(db, b.date), sk = [].concat(skip || []);
+  const pen = urgPenOf(db), sk = [].concat(skip || []);
   return streamNext(db, p, b, [...sk, ...pen]) || pen.map(id => activeGuides(db).find(g => g.id === id)).find(g => g && !sk.includes(g.id) && !guideBlocked(db, g.id, b.date, b.time, b.id, b)) || null;
 }
 export function dayQueue(db, date) {
@@ -437,7 +448,7 @@ export function dayQueue(db, date) {
   const lastN = [...live].reverse().find(b => !b.urgent && !b.manual && main(b)), last = lastN ? main(lastN) : null;
   const day = live.filter(b => b.date === date), on = b => b.trip !== 'paidcancel';
   const nBusy = new Set(day.filter(b => !b.urgent && on(b)).flatMap(gIds)), uBusy = new Set(day.filter(b => b.urgent && on(b)).flatMap(gIds));
-  const i = last ? G.findIndex(g => g.id === last) : -1, urg = [], sb = [], pen = urgPenOf(db, date);
+  const i = last ? G.findIndex(g => g.id === last) : -1, urg = [], sb = [], pen = urgPenOf(db);
   const R0 = G.map((_, k) => G[(i + 1 + k + G.length) % G.length]), R = [...R0.filter(g => !pen.includes(g.id)), ...pen.map(id => R0.find(g => g.id === id)).filter(Boolean)]; // คนที่เสียคิวเร่งด่วนไปอยู่ท้าย
   for (const g of R) {
     if (sb.length >= SB_N) break; if (nBusy.has(g.id) || unavailOn(db, g.id, date)) continue;
@@ -461,11 +472,11 @@ function rerunFrom(db, startKey) {
   const lastG = b => [b.guide2Id, b.guideId].find(id => id && !gObj(db, id)?.reserve); // ไกด์หลักคนสุดท้ายของงาน (ไม่นับไกด์สำรอง)
   const prev = [...all].reverse().find(b => qKey(b) < startKey && lastG(b) && !b.manual && !b.urgent); let ptr = prev ? lastG(prev) : null;
   const d0 = startKey.slice(0, 10), seg = all.filter(b => qKey(b) >= startKey || (b.urgent && b.date >= d0)), before = new Map(), keepM = new Map(); // งานเร่งด่วนของวันเดียวกันที่อยู่ก่อนจุดเริ่ม → จัดใหม่ด้วย (อิงไกด์คนสุดท้ายของคิวปกติวันนั้น) · คิวปกติก่อนจุดเริ่มไม่ถูกแตะ
-  seg.forEach(b => { if (!isLocked(b) && b.date >= t) { before.set(b.id, gIds(b)); keepM.set(b.id, gIds(b).filter(id => (b.rlock || []).includes(id))); b.guideId = null; b.guide2Id = null } });
+  seg.forEach(b => { if (!isLocked(b) && b.date >= t) { before.set(b.id, gIds(b)); keepM.set(b.id, gIds(b).filter(id => (b.rlock || []).includes(id) || (b.urgent && ['ok', 'wait'].includes(b.uack?.[id]?.st)))); b.guideId = null; b.guide2Id = null } });
   const changes = [];
   const place = (b, p) => { // จัดไกด์ให้งาน b ต่อจากไกด์ p ในคิววน → คืนไกด์คนสุดท้ายที่ใช้
     const n = needG(b), keep = (keepM.get(b.id) || []).filter(id => gObj(db, id) && !guideBlocked(db, id, b.date, b.time, b.id, b)), got = [];
-    if (b.rlock) b.rlock = keep; // ไกด์สำรองที่รับงานแล้ว = ล็อกไว้ ไม่ถูกย้ายออก
+    if (b.rlock) b.rlock = keep.filter(id => b.rlock.includes(id)); // ไกด์สำรองที่รับงานแล้ว = ล็อกไว้ ไม่ถูกย้ายออก
     for (let i = keep.length; i < n; i++) { const g = b.urgent ? urgNext(db, p, b, [...got, ...keep]) : streamNext(db, p, b, [...got, ...keep]); if (!g) break; got.push(g.id); p = g.id }
     got.push(...keep);
     for (const g of preGuides(db, b.date)) { if (got.length >= n) break; if (!got.includes(g.id) && !guideBlocked(db, g.id, b.date, b.time, b.id, b)) got.push(g.id) } // สำรองที่เปิดล่วงหน้าวันนั้น (ต่อจากไกด์หลัก)
