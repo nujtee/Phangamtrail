@@ -437,9 +437,11 @@ function urgPenSweep(db) { // คืนลำดับเมื่อทุก�
   db.settings.urgPen = L.filter(e => { if (!main.includes(e.g)) return false; const after = new Set(asked.filter(a => a.at >= e.at).map(a => a.g));
     if (after.has(e.g)) return false; return !main.filter(id => id !== e.g).every(id => after.has(id)) });
 }
+/* คนที่ได้งานเร่งด่วนเมื่อวานแล้ว (8 ธ.ค.) → วันนี้ข้ามไปคนถัดไปก่อน (ถ้าไม่มีคนอื่นว่างจึงใช้) — กันคนเดิมได้งานเร่งด่วนติดกันเมื่อคิวปกติขยับน้อย */
+const urgYest = (db, date) => { const y = addDays(date, -1); return [...new Set(db.bookings.filter(b => b.urgent && b.date === y && b.status !== 'cancelled' && b.qn != null && !b.promo).flatMap(gIds))] };
 function urgNext(db, p, b, skip) {
-  const pen = urgPenOf(db), sk = [].concat(skip || []);
-  return streamNext(db, p, b, [...sk, ...pen]) || pen.map(id => activeGuides(db).find(g => g.id === id)).find(g => g && !sk.includes(g.id) && !guideBlocked(db, g.id, b.date, b.time, b.id, b)) || null;
+  const pen = urgPenOf(db), yu = urgYest(db, b.date).filter(id => !pen.includes(id)), sk = [].concat(skip || []);
+  return streamNext(db, p, b, [...sk, ...pen, ...yu]) || streamNext(db, p, b, [...sk, ...pen]) || pen.map(id => activeGuides(db).find(g => g.id === id)).find(g => g && !sk.includes(g.id) && !guideBlocked(db, g.id, b.date, b.time, b.id, b)) || null;
 }
 export function dayQueue(db, date, prevSb = []) { // prevSb = เวรฉุกเฉินของเมื่อวาน (ไม่ให้เป็นเวรซ้ำ 2 วันติด)
   const G = activeGuides(db); if (!G.length) return null;
@@ -449,7 +451,8 @@ export function dayQueue(db, date, prevSb = []) { // prevSb = เวรฉุก
   const day = live.filter(b => b.date === date), on = b => b.trip !== 'paidcancel';
   const nBusy = new Set(day.filter(b => !b.urgent && on(b)).flatMap(gIds)), uBusy = new Set(day.filter(b => b.urgent && on(b)).flatMap(gIds));
   const i = last ? G.findIndex(g => g.id === last) : -1, urg = [], sb = [], pen = urgPenOf(db);
-  const R0 = G.map((_, k) => G[(i + 1 + k + G.length) % G.length]), R = [...R0.filter(g => !pen.includes(g.id)), ...pen.map(id => R0.find(g => g.id === id)).filter(Boolean)]; // คนที่เสียคิวเร่งด่วนไปอยู่ท้าย
+  const yu = urgYest(db, date).filter(id => !pen.includes(id)); // ได้งานเร่งด่วนเมื่อวาน → ไปหลังคนอื่น
+  const R0 = G.map((_, k) => G[(i + 1 + k + G.length) % G.length]), R = [...R0.filter(g => !pen.includes(g.id) && !yu.includes(g.id)), ...R0.filter(g => yu.includes(g.id)), ...pen.map(id => R0.find(g => g.id === id)).filter(Boolean)]; // คนที่เสียคิวเร่งด่วนไปอยู่ท้ายสุด
   for (const g of R) {
     if (sb.length >= SB_N) break; if (nBusy.has(g.id) || unavailOn(db, g.id, date)) continue;
     if (urg.length < SB_SKIP) { urg.push(g.id); continue }
