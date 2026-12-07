@@ -441,7 +441,7 @@ function urgNext(db, p, b, skip) {
   const pen = urgPenOf(db), sk = [].concat(skip || []);
   return streamNext(db, p, b, [...sk, ...pen]) || pen.map(id => activeGuides(db).find(g => g.id === id)).find(g => g && !sk.includes(g.id) && !guideBlocked(db, g.id, b.date, b.time, b.id, b)) || null;
 }
-export function dayQueue(db, date) {
+export function dayQueue(db, date, prevSb = []) { // prevSb = เวรฉุกเฉินของเมื่อวาน (ไม่ให้เป็นเวรซ้ำ 2 วันติด)
   const G = activeGuides(db); if (!G.length) return null;
   const main = b => [b.guide2Id, b.guideId].find(id => id && G.some(g => g.id === id));
   const live = db.bookings.filter(b => b.status !== 'cancelled' && b.qn != null && !b.promo && b.date <= date).sort((a, b) => qKey(a).localeCompare(qKey(b)));
@@ -453,12 +453,21 @@ export function dayQueue(db, date) {
   for (const g of R) {
     if (sb.length >= SB_N) break; if (nBusy.has(g.id) || unavailOn(db, g.id, date)) continue;
     if (urg.length < SB_SKIP) { urg.push(g.id); continue }
-    if (!uBusy.has(g.id)) sb.push(g.id);
+    if (!uBusy.has(g.id) && !prevSb.includes(g.id)) sb.push(g.id); // เป็นเวรเมื่อวานแล้ว → ข้ามไปคนถัดไป
   }
   return { last, lastDate: lastN?.date || null, urg, sb: day.length ? sb : [], n: day.filter(b => !b.urgent).length, u: day.filter(b => b.urgent).length, pen };
 }
-export const standbyFor = (db, date) => dayQueue(db, date)?.sb || [];
-export function standbyMap(db, from, to) { const m = {}; [...new Set(db.bookings.filter(b => b.date >= from && b.date <= to && b.status !== 'cancelled' && b.qn != null).map(b => b.date))].forEach(d => { const x = standbyFor(db, d); if (x.length) m[d] = x }); return m }
+/* เวรฉุกเฉินคำนวณต่อเนื่องทีละวัน (8 ธ.ค.): คนที่เป็นเวรเมื่อวานไม่เป็นเวรซ้ำวันนี้ — กรณีวันถัดไปมีกลุ่มน้อย คิวปกติขยับแค่ 1–2 คน ช่วงเวรจะทับกัน
+   เริ่มคำนวณจาก 35 วันก่อนวันนี้เสมอ เพื่อให้ผลตรงกันทุกหน้า (หลังบ้าน/แอปไกด์) */
+function sbChain(db, to) {
+  const f0 = addDays(today(), -35), out = {}; let pd = null, prev = [];
+  const ds = [...new Set(db.bookings.filter(b => b.date >= f0 && b.date <= to && b.status !== 'cancelled' && b.qn != null && !b.promo).map(b => b.date))].sort();
+  for (const d of ds) { const q = dayQueue(db, d, pd === addDays(d, -1) ? prev : []); out[d] = q; pd = d; prev = q?.sb || [] }
+  return out;
+}
+export const dayQueueAt = (db, date) => sbChain(db, date)[date] || dayQueue(db, date);
+export const standbyFor = (db, date) => dayQueueAt(db, date)?.sb || [];
+export function standbyMap(db, from, to) { const m = {}; for (const [d, q] of Object.entries(sbChain(db, to))) if (d >= from && q?.sb?.length) m[d] = q.sb; return m }
 function autoAssign(db, b) {
   const g = streamNext(db, db.lastGuideId, b);
   if (g) { b.guideId = g.id; b.trip = 'assigned'; db.lastGuideId = g.id; notifyGuide(db, g, b, 'new'); return g }
@@ -704,7 +713,7 @@ export function adminState(db, actor) {
   }
   return {
     ...base, guides: db.guides, users: db.users.map(safeUser), unavail: db.unavail, bookings: db.bookings,
-    audit: db.audit, notifications: db.notifications, standby: standbyMap(db, addDays(today(), -14), addDays(today(), 120)), dayq: Object.fromEntries([0, 1].map(k => addDays(today(), k)).map(d => [d, dayQueue(db, d)])), // คิวเร่งด่วนวันนี้/พรุ่งนี้ // คิวรอช่วยเหลือฉุกเฉิน {วันที่: [guideId,…]}
+    audit: db.audit, notifications: db.notifications, standby: standbyMap(db, addDays(today(), -14), addDays(today(), 120)), dayq: (C => Object.fromEntries([0, 1].map(k => addDays(today(), k)).map(d => [d, C[d] || dayQueue(db, d)])))(sbChain(db, addDays(today(), 1))), // คิวเร่งด่วนวันนี้/พรุ่งนี้ // คิวรอช่วยเหลือฉุกเฉิน {วันที่: [guideId,…]}
     acct: can(actor, 'acctView') ? { ...(db.acct || { on: false }), preview: db.acct?.on ? null : openPreview(db) } : null, // สมุดบัญชี: ยอดกระเป๋า (รายการดึงแยกที่ /api/admin/ledger)
   };
 }
