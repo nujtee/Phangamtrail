@@ -398,7 +398,7 @@ function notifyCustomer(db, b, kind) {
   const T = {
     slip: ['ได้รับสลิปแล้ว — รอเจ้าหน้าที่ตรวจสอบ', `เรียน คุณ${b.name}\n\nเราได้รับหลักฐานการชำระเงินของการจอง ${b.code} แล้ว เจ้าหน้าที่จะตรวจสอบและแจ้งผลทางอีเมลนี้อีกครั้ง\n\n${det}`],
     refund_ok: ['ยกเลิกการจอง — อยู่ระหว่างคืนเงิน', `เรียน คุณ${b.name}\n\nการจอง ${b.code} ถูกยกเลิกแล้ว และอยู่ระหว่างโอนคืนเงินจำนวน ${baht(b.refund?.amt)}\nเหตุผล: ${b.refund?.reason || '-'}\nโอนคืนเข้า: ${b.refund?.to || '-'}\n\nเจ้าหน้าที่จะแจ้งทางอีเมลนี้อีกครั้งเมื่อโอนคืนเรียบร้อย\n\n${det}`],
-    refunded: ['คืนเงินเรียบร้อยแล้ว ✅', `เรียน คุณ${b.name}\n\nเราโอนคืนเงินจำนวน ${baht(b.refund?.amt)} สำหรับการจอง ${b.code} เรียบร้อยแล้ว\nโอนเข้า: ${b.refund?.to || '-'}\nวันที่โอน: ${b.refund?.date ? fmtDate(b.refund.date) : '-'}${b.refund?.ref ? `\nเลขอ้างอิง: ${b.refund.ref}` : ''}\n\n${b.promo ? `การจองของคุณยังอยู่ เดินขึ้นฟรีได้ตามวันเวลาเดิม (วันโปรโมชั่น "${b.promo.name}" ไม่มีไกด์นำทาง)` : 'ขออภัยในความไม่สะดวก หวังว่าจะได้ต้อนรับในโอกาสหน้า'}\n\n${det}`],
+    refunded: ['คืนเงินเรียบร้อยแล้ว ✅', `เรียน คุณ${b.name}\n\nเราโอนคืนเงินจำนวน ${baht(rfLeft(b.refund))} สำหรับการจอง ${b.code} เรียบร้อยแล้ว\nโอนเข้า: ${b.refund?.to || '-'}\nวันที่โอน: ${b.refund?.date ? fmtDate(b.refund.date) : '-'}${b.refund?.ref ? `\nเลขอ้างอิง: ${b.refund.ref}` : ''}\n\n${b.promo ? `การจองของคุณยังอยู่ เดินขึ้นฟรีได้ตามวันเวลาเดิม (วันโปรโมชั่น "${b.promo.name}" ไม่มีไกด์นำทาง)` : 'ขออภัยในความไม่สะดวก หวังว่าจะได้ต้อนรับในโอกาสหน้า'}\n\n${det}`],
     promo: ['ลงทะเบียนเดินขึ้นฟรีสำเร็จ ✅', `เรียน คุณ${b.name}\n\nการจอง ${b.code} ในวันโปรโมชั่น "${b.promo?.name || ''}" ได้รับการยืนยันแล้ว — ไม่มีค่าใช้จ่าย\n\n${det.replace(/\nยอดชำระ: .*$/, '\nค่าใช้จ่าย: ฟรี (โปรโมชั่น)')}\nสถานะ: ยืนยันแล้ว\n\nวันโปรโมชั่นไม่มีไกด์นำทาง กรุณาเดินตามเส้นทาง ดูแลความปลอดภัยของกลุ่ม และปฏิบัติตามกฎระเบียบอย่างเคร่งครัด\nกรุณามาถึงก่อนเวลาออกเดินทาง 15 นาที\nตรวจสอบการจองได้ที่ https://phangamtrail.com (เมนู "ตรวจสอบการจอง")`],
     partial: ['ยอดเงินที่โอนไม่ครบ — กรุณาโอนเพิ่ม', `เรียน คุณ${b.name}\n\nยอดเงินที่โอนไม่ตรง กรุณาโอนให้ครบจำนวน\nการจอง ${b.code}: ได้รับแล้ว ${baht(partSum(b))} จากยอดที่ต้องชำระ ${baht(b.total)}\nกรุณาโอนเพิ่มอีก ${baht(r2(+b.total - partSum(b)))} แล้วแนบสลิปของการโอนครั้งใหม่ที่ ${SITE_URL} → เมนู "ตรวจสอบการจอง" (รหัสจอง ${b.code} + เบอร์โทรที่ใช้จอง)\nเมื่อได้รับครบ ระบบจะยืนยันการจองให้ทันที\n\n${det}`],
     promo_conv: ['เปลี่ยนเป็นวันเดินขึ้นฟรี — ไม่ต้องชำระเงิน', `เรียน คุณ${b.name}\n\nวันที่ ${fmtDate(b.date)} ถูกกำหนดเป็นวันโปรโมชั่น "${b.promo?.name || ''}" เดินขึ้นฟรี ไม่มีไกด์นำทาง\nการจอง ${b.code} ของคุณจึงเปลี่ยนเป็นเดินขึ้นฟรี — ไม่ต้องชำระเงิน และยืนยันการจองแล้ว (วัน เวลา จำนวนคนเหมือนเดิม)\nหากโอนเงินมาแล้ว กรุณาติดต่อเจ้าหน้าที่เพื่อรับเงินคืน\n\n${det.replace(/\nยอดชำระ: .*$/, '\nค่าใช้จ่าย: ฟรี (โปรโมชั่น)')}\n\nวันโปรโมชั่นไม่มีไกด์นำทาง กรุณาเดินตามเส้นทาง ดูแลความปลอดภัยของกลุ่ม และปฏิบัติตามกฎระเบียบอย่างเคร่งครัด`],
@@ -893,6 +893,7 @@ export function migrateTaxSplit(db) {
   return { conv, n, skip };
 }
 /* ค่ารถรับส่ง: ค้างจ่ายเมื่อจบงาน (รวมลูกค้าไม่มา/ยกเลิกแบบไม่คืนเงิน — จ่ายค่ารถตามปกติ) · ยกเลิกแล้วคืนเงิน = ไม่มีค่ารถรับส่ง */
+export const rfLeft = r => r ? r2((+r.amt || 0) - (+r.mv?.amt || 0)) : 0; // ยอดที่ต้องโอนคืนจริง (หักส่วนที่ย้ายไปการจองใหม่)
 export const shutDue = b => !b.refund && b.status === 'paid' && isDone(b) ? r2(+b.shuttleTotal || 0) : 0;
 const vilDue = b => b.refund ? (b.refund.keep === 'vil' ? r2(b.refund.keepAmt) : 0) : (b.status === 'paid' && isDone(b) ? +b.split?.village || 0 : 0); // ส่วนกลางหมู่บ้านที่ต้องโอน
 function factsOf(b) {
@@ -906,9 +907,10 @@ function factsOf(b) {
   if (K) F.adk = { dep: -K, fund: K };
   if (O && b.overpay.st === 'paid') F.ovp = { ref: -O, bank: -O }; else if (O && b.overpay.st === 'fund') F.ovp = { ref: -O, fund: O };
   if (b.refund) { // ยกเลิกและคืนเงิน: รับล่วงหน้า → ค้างคืนลูกค้า (+ ส่วนที่ไม่คืน → หมู่บ้าน/กองทุน) · โอนคืนแล้ว → ธนาคารลด
-    const R = r2(b.refund.amt), K = r2(T - R), kw = b.refund.keep === 'vil' ? 'vil' : 'fund';
+    const R = r2(b.refund.amt), M = r2(+b.refund.mv?.amt || 0), K = r2(T - R), kw = b.refund.keep === 'vil' ? 'vil' : 'fund';
     F.rfa = { dep: -T, ref: R, [kw]: K };
-    if (b.refund.st === 'paid') F.rfp = { ref: -R, bank: -R };
+    if (M) F.rfm = { ref: -M, bank: -M }; // ย้ายยอดไปการจองใหม่ = เงินก้อนนี้ไปเป็นค่าชำระของการจองใหม่ (ซึ่งลงรับชำระไว้แล้ว) — ไม่ได้โอนคืนจริง
+    if (b.refund.st === 'paid') F.rfp = { ref: -r2(R - M), bank: -r2(R - M) };
     if (kw === 'vil' && K && b.vpay?.paid) F.vil = { vil: -K, bank: -K };
     return F;
   }
@@ -923,8 +925,8 @@ function factsOf(b) {
   const h = holdAmt(b); if (b.phold === 'fund' && h) F.hfund = { park: -h, fund: h };
   return F;
 }
-const KLAB = { adx: 'รับเงินส่วนต่าง', adk: 'ส่วนต่างเข้ากองทุน', ovp: 'เงินโอนเกิน', pay: 'รับชำระ', done: 'จบงาน', g1: 'จ่ายไกด์', g2: 'จ่ายไกด์คนที่ 2', vil: 'โอนหมู่บ้าน', sh: 'จ่ายค่ารถรับส่ง', hfund: 'ค่าอุทยานเข้ากองทุน', rfa: 'อนุมัติคืนเงิน', rfp: 'โอนคืนเงิน' };
-const KTYPE = { adx: 'pay', adk: 'adj', ovp: 'rfp', pay: 'pay', done: 'done', g1: 'gpay', g2: 'gpay', vil: 'vpay', sh: 'spay', hfund: 'hold', rfa: 'rfa', rfp: 'rfp' };
+const KLAB = { adx: 'รับเงินส่วนต่าง', adk: 'ส่วนต่างเข้ากองทุน', ovp: 'เงินโอนเกิน', pay: 'รับชำระ', done: 'จบงาน', g1: 'จ่ายไกด์', g2: 'จ่ายไกด์คนที่ 2', vil: 'โอนหมู่บ้าน', sh: 'จ่ายค่ารถรับส่ง', hfund: 'ค่าอุทยานเข้ากองทุน', rfa: 'อนุมัติคืนเงิน', rfp: 'โอนคืนเงิน', rfm: 'ย้ายยอดไปการจองใหม่' };
+const KTYPE = { adx: 'pay', adk: 'adj', ovp: 'rfp', pay: 'pay', done: 'done', g1: 'gpay', g2: 'gpay', vil: 'vpay', sh: 'spay', hfund: 'hold', rfa: 'rfa', rfp: 'rfp', rfm: 'rfm' };
 export const ymNow = () => today().slice(0, 7);
 /* ยอดสิ้นเดือน (ตามวันที่ของรายการ) ของทุกกระเป๋า — จาก acct.mon (ผลรวมการเปลี่ยนแปลงรายเดือน) */
 export const walEnd = (A, ym) => { const o = Object.fromEntries(WAL.map(w => [w, 0])); for (const [m, d] of Object.entries(A?.mon || {})) if (m <= ym) WAL.forEach(w => o[w] = r2(o[w] + (d[w] || 0))); return o };
@@ -952,6 +954,7 @@ function factEntry(db, k, b, g) {
   if (k === 'vil') return { type: 'vpay', ref: b.vpay?.ref || '', desc: `โอนส่วนกลางหมู่บ้าน ${g.codes.length} กลุ่ม (${g.codes.slice(0, 6).join(', ')}${g.codes.length > 6 ? ' …' : ''})`, meta: { codes: g.codes.slice(0, 300) } };
   if (k === 'sh') { const sa = db.settings.shuttleAcct || {}; return { type: 'spay', ref: b.spay?.ref || '', party: sa.accountName || '', desc: `จ่ายค่ารถรับส่ง ${g.codes.length} กลุ่ม (${g.codes.slice(0, 6).join(', ')}${g.codes.length > 6 ? ' …' : ''})`, meta: { codes: g.codes.slice(0, 300) } } }
   if (k === 'rfa') { const K = r2((+b.total || 0) - r2(b.refund.amt)); return { type: 'rfa', ref: b.code, note: b.refund.reason || '', desc: `ยกเลิกและคืนเงิน ${b.code} (${b.name}) — คืน ${baht(b.refund.amt)}${K ? ` · ส่วนที่ไม่คืน ${baht(K)} → ${b.refund.keep === 'vil' ? 'ส่วนกลางหมู่บ้าน' : 'กองทุนดำเนินงาน'}` : ''}` } }
+  if (k === 'rfm') { const m = b.refund.mv || {}; return { type: 'rfm', ref: b.code, note: m.note || '', desc: `ย้ายยอดรอคืน ${b.code} (${b.name}) ${baht(m.amt)} → ชำระการจองใหม่ ${m.to} (ไม่ได้โอนคืน · ยอดนี้ลงรับชำระไว้ที่การจองใหม่แล้ว)` } }
   if (k === 'rfp') return { type: 'rfp', ref: b.code, proof: b.refund.proof || '', note: [b.refund.date ? 'โอนวันที่ ' + fmtDate(b.refund.date) : '', b.refund.ref ? 'อ้างอิง ' + b.refund.ref : ''].filter(Boolean).join(' · '), desc: `โอนคืนเงินลูกค้า ${b.code} (${b.name})` };
   return { type: 'hold', ref: b.code, desc: `ค่าเข้า/ค่ารถอุทยานที่ไม่ต้องนำส่ง ${b.code} → กองทุนดำเนินงาน` };
 }
@@ -1626,7 +1629,7 @@ ${SITE_URL}/#admin-today`;
     const date = /^\d{4}-\d{2}-\d{2}$/.test(p.date || '') ? p.date : today(); if (date > today()) fail('วันที่โอนต้องไม่เกินวันนี้');
     const proof = proofOk(p.proof) || fail('กรุณาแนบสลิปการโอนคืน');
     Object.assign(r, { st: 'paid', date, ref: str(p.ref, 80), proof, paidAt: nowISO(), paidBy: db.$actor.id, paidByName: db.$actor.name });
-    notifyCustomer(db, b, 'refunded'); log(db, 'refund', `โอนคืนเงินแล้ว ${b.code} ${baht(r.amt)}${r.ref ? ' อ้างอิง ' + r.ref : ''}`);
+    notifyCustomer(db, b, 'refunded'); log(db, 'refund', `โอนคืนเงินแล้ว ${b.code} ${baht(rfLeft(r))}${r.ref ? ' อ้างอิง ' + r.ref : ''}`);
     return { msg: 'บันทึกการโอนคืนแล้ว — ส่งอีเมลแจ้งลูกค้า' };
   },
   overpayDone(db, p) { // โอนคืนส่วนที่ลูกค้าโอนเกินแล้ว
@@ -1647,6 +1650,33 @@ ${SITE_URL}/#admin-today`;
     b.refund = null; Object.assign(b, { groupFee: 0, entryTotal: 0, vehicleFee: 0, motoFee: 0, vehicleTotal: 0, shuttleFee: 0, shuttleTotal: 0, extraGuideFee: 0, extraGuideTotal: 0, total: 0, paidAmount: 0, payFee: 0, paidConfirmedBy: 'โปรโมชั่นเดินฟรี', split: Object.fromEntries(Object.keys(b.split || {}).map(k => [k, 0])) });
     b.promo.noMoney = true; log(db, 'refund', `ไม่มีเงินเข้าจริง ${b.code} — ยกเลิกรายการคืนเงิน ${baht(r.amt)} (การจองยังเป็นเดินฟรี)`);
     return { msg: 'ยกเลิกรายการคืนเงินแล้ว — การจองยังเป็นเดินฟรี' };
+  },
+  /* ลูกค้ายกเลิกวันเดิมแล้วจองวันใหม่ (ยืนยันชำระการจองใหม่ด้วยเงินเดิม ไม่ได้โอนใหม่) → ย้ายยอดรอคืนไปการจองใหม่ ไม่ต้องโอนคืน (8 ธ.ค.) */
+  refundMove(db, p) {
+    need(db.$actor, 'refundPay'); const b = byId(db, p.id), r = b.refund;
+    if (!r || r.st !== 'pending') fail('รายการนี้ไม่ได้รอโอนคืน'); if (r.mv) fail('รายการนี้ย้ายยอดไปแล้ว');
+    const code = str(p.code, 20).toUpperCase(), t = p.to ? byId(db, p.to) : db.bookings.find(x => x.code === code) || fail(`ไม่พบการจอง ${code}`);
+    if (t.id === b.id) fail('เลือกการจองใหม่ที่ไม่ใช่การจองเดิม');
+    if (t.status !== 'paid' || t.promo || t.refund) fail(`การจอง ${t.code} ต้องเป็นการจองที่ยืนยันชำระแล้ว (ยังไม่ชำระ → กดยืนยันชำระการจองใหม่ก่อน)`);
+    const used = r2((t.credits || []).reduce((a, c) => a + (+c.amt || 0), 0)), room = r2((+t.total || 0) - used), left = rfLeft(r);
+    if (!(room > 0)) fail(`การจอง ${t.code} รับยอดย้ายครบยอดจองแล้ว`);
+    const amt = p.amt === '' || p.amt == null ? Math.min(left, room) : r2(String(p.amt).replace(/,/g, ''));
+    if (!(amt > 0) || amt > left) fail(`ยอดที่ย้ายต้องมากกว่า 0 และไม่เกินยอดรอคืน ${baht(left)}`);
+    if (amt > room) fail(`ยอดที่ย้ายเกินยอดการจอง ${t.code} (${baht(t.total)}${used ? ` · รับยอดย้ายแล้ว ${baht(used)}` : ''})`);
+    r.mv = { amt, to: t.code, toId: t.id, at: nowISO(), by: db.$actor.id, byName: db.$actor.name, note: str(p.note, 200) };
+    if (amt >= r2(r.amt)) r.st = 'moved';
+    (t.credits ||= []).push({ from: b.code, fromId: b.id, amt, at: r.mv.at });
+    const rest = rfLeft(r);
+    log(db, 'refund', `ย้ายยอดรอคืน ${b.code} (${b.name}) ${baht(amt)} → การจองใหม่ ${t.code} (${t.name} · ${fmtDateS(t.date)}) — ไม่ต้องโอนคืน${r.st === 'pending' ? ` · เหลือรอโอนคืน ${baht(rest)}` : ''}`);
+    return { msg: `ย้ายยอด ${baht(amt)} ไปการจอง ${t.code} แล้ว${r.st === 'pending' ? ` · เหลือรอโอนคืน ${baht(rest)}` : ' — ไม่ต้องโอนคืน'}` };
+  },
+  refundMoveUndo(db, p) {
+    need(db.$actor, 'acctRev'); const b = byId(db, p.id), r = b.refund; if (!r?.mv) fail('รายการนี้ไม่ได้ย้ายยอด');
+    if (r.st === 'paid') fail('โอนคืนส่วนที่เหลือไปแล้ว — ยกเลิกการยืนยันโอนคืนก่อน');
+    const m = r.mv, t = db.bookings.find(x => x.id === m.toId); if (t?.credits) { t.credits = t.credits.filter(c => c.fromId !== b.id); if (!t.credits.length) delete t.credits }
+    delete r.mv; r.st = 'pending';
+    log(db, 'refund', `ยกเลิกการย้ายยอด ${b.code} ${baht(m.amt)} → ${m.to} (เดิมโดย ${m.byName}) — กลับเป็นรอโอนคืน ${baht(r.amt)}`);
+    return { msg: 'ยกเลิกการย้ายยอดแล้ว — กลับเป็นรอโอนคืน' };
   },
   refundPayUndo(db, p) {
     need(db.$actor, 'acctRev'); const b = byId(db, p.id), r = b.refund; if (!r || r.st !== 'paid') fail('รายการนี้ยังไม่ได้โอนคืน');
