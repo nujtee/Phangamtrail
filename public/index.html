@@ -61,7 +61,7 @@ h2{font-size:19px}h3{font-size:16px}
 .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.grid5{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.stat.xon{outline:2px solid var(--g2);background:var(--g3)}@media(max-width:600px){.xby{display:none}}.grid5{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 @media(max-width:800px){.grid4{grid-template-columns:1fr 1fr}.grid3{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
 label{display:block;font-size:13px;color:var(--mut);margin:0 0 4px;font-weight:500}
 input,select,textarea{width:100%;font:inherit;padding:9px 11px;border:1px solid #cfd8d1;border-radius:9px;background:#fff;color:var(--ink)}
@@ -330,15 +330,15 @@ function promptpayPayload(id,amount){
 
 /* ========== roles & pages ========== */
 const ROLES={
-  superadmin:{label:'ผู้ดูแลระบบสูงสุด',pages:['dashboard','calendar','content','bookings','guides','fin','accounting','journal','payouts','park','refund','expense','close','payments','village','notifications','users','settings','backup','audit','me']},
-  admin:{label:'ผู้ดูแลระบบ',pages:['dashboard','calendar','content','bookings','guides','fin','accounting','journal','payouts','park','refund','expense','close','payments','village','notifications','settings','backup','audit','me']},
-  finance:{label:'เจ้าหน้าที่บัญชี/การเงิน',pages:['dashboard','calendar','bookings','fin','accounting','journal','payouts','park','refund','expense','close','payments','village','backup','audit','me']},
+  superadmin:{label:'ผู้ดูแลระบบสูงสุด',pages:['dashboard','calendar','content','bookings','guides','fin','accounting','outacc','journal','payouts','park','refund','expense','close','payments','village','notifications','users','settings','backup','audit','me']},
+  admin:{label:'ผู้ดูแลระบบ',pages:['dashboard','calendar','content','bookings','guides','fin','accounting','outacc','journal','payouts','park','refund','expense','close','payments','village','notifications','settings','backup','audit','me']},
+  finance:{label:'เจ้าหน้าที่บัญชี/การเงิน',pages:['dashboard','calendar','bookings','fin','accounting','outacc','journal','payouts','park','refund','expense','close','payments','village','backup','audit','me']},
   guidemgr:{label:'ผู้จัดการไกด์',pages:['today','dashboard','calendar','bookings','guides','payouts','notifications','audit','me']},
   staff:{label:'เจ้าหน้าที่ประสานงาน',pages:['dashboard','calendar','content','bookings','guides','notifications','me']},
   guide:{label:'ไกด์',pages:['today','mytrips','inbox','earn','me']},
   checker:{label:'เจ้าหน้าที่ตรวจก่อนเริ่มเดิน',pages:['calendar']}
 };
-const PAGES={backup:'📂 ดูไฟล์สำรอง',refund:'↩️ คืนเงิน',close:'🔒 ปิดงวด/รายงาน',fin:'📊 ภาพรวมการเงิน',journal:'📒 สมุดรายวัน',park:'🌲 นำส่งอุทยาน',expense:'🧾 รายจ่าย/รายรับอื่น',inbox:'🔔 แจ้งเตือน',village:'🏘️ บัญชีหมู่บ้าน/รถรับส่ง',today:'📍 งานวันนี้',earn:'💵 รายได้',me:'📱 แอปและแจ้งเตือน',content:'🌐 จัดการเนื้อหาเว็บไซต์',calendar:'📅 ปฏิทิน',payments:'💳 ช่องทางรับชำระเงิน',dashboard:'📊 แดชบอร์ด',bookings:'📋 รายการจอง',guides:'🧭 มอบหมายงานไกด์',mytrips:'🥾 งานของฉัน',accounting:'💰 บัญชีรายรับ',payouts:'🏦 เบิกจ่ายไกด์',notifications:'🔔 การแจ้งเตือน',users:'👥 จัดการผู้ใช้',settings:'⚙️ ตั้งค่าราคา/ระบบ',audit:'🗂️ บันทึกการใช้งาน'};
+const PAGES={backup:'📂 ดูไฟล์สำรอง',refund:'↩️ คืนเงิน',close:'🔒 ปิดงวด/รายงาน',fin:'📊 ภาพรวมการเงิน',journal:'📒 สมุดรายวัน',park:'🌲 นำส่งอุทยาน',expense:'🧾 รายจ่าย/รายรับอื่น',inbox:'🔔 แจ้งเตือน',village:'🏘️ บัญชีหมู่บ้าน/รถรับส่ง',today:'📍 งานวันนี้',earn:'💵 รายได้',me:'📱 แอปและแจ้งเตือน',content:'🌐 จัดการเนื้อหาเว็บไซต์',calendar:'📅 ปฏิทิน',payments:'💳 ช่องทางรับชำระเงิน',dashboard:'📊 แดชบอร์ด',bookings:'📋 รายการจอง',guides:'🧭 มอบหมายงานไกด์',mytrips:'🥾 งานของฉัน',accounting:'💰 บัญชีรายรับ',outacc:'💸 บัญชีรายจ่าย',payouts:'🏦 เบิกจ่ายไกด์',notifications:'🔔 การแจ้งเตือน',users:'👥 จัดการผู้ใช้',settings:'⚙️ ตั้งค่าราคา/ระบบ',audit:'🗂️ บันทึกการใช้งาน'};
 const PERM={
   confirmPay:['superadmin','admin','finance'],
   assign:['superadmin','admin','guidemgr','staff'],
@@ -887,11 +887,11 @@ function renderAdmin(sub){
   const pages=ROLES[u.role].pages;if(sub&&pages.includes(sub))page=sub;if(!pages.includes(page))page=pages[0];
   if(u.role==='checker'&&!calDayInit){calDayInit=true;calR={preset:'day',from:'',to:''}} // เจ้าหน้าที่ตรวจ: เปิดมาเห็นรายการวันนี้ก่อน
   /* เมนูรวมกลุ่ม: แสดงรายการเดียวในเมนูซ้าย + แท็บย่อยด้านบนหน้า */
-  const GROUPS=[{label:'💰 บัญชี',pages:['fin','accounting','journal','payouts','park','refund','expense','close','payments','village']},{label:'⚙️ ตั้งค่า',pages:['settings','content','backup']}]
+  const GROUPS=[{label:'💰 บัญชี',pages:['fin','accounting','outacc','journal','payouts','park','refund','expense','close','payments','village']},{label:'⚙️ ตั้งค่า',pages:['settings','content','backup']}]
     .map(g=>({...g,inn:g.pages.filter(p=>pages.includes(p))})).filter(g=>g.inn.length>1);
   const grpOf=p=>GROUPS.find(g=>g.inn.includes(p)),cur=grpOf(page);
   const accBar=cur?`<div class="tabs" style="margin-bottom:14px;display:inline-flex;max-width:100%;overflow-x:auto">${cur.inn.map(p=>`<a href="#admin-${p}" class="${p===page?'on':''}" style="text-decoration:none;padding:7px 14px">${PAGES[p]}</a>`).join('')}</div>`:'';
-  const body=accBar+{village:pVillage,inbox:pInbox,today:pToday,earn:pEarn,me:pMe,dashboard:pDashboard,bookings:pBookings,guides:pGuides,mytrips:pMyTrips,accounting:pAccounting,payouts:pPayouts,fin:pFin,journal:pJournal,park:pPark,expense:pExpense,refund:pRefund,close:pClose,notifications:pNotifications,users:pUsers,settings:pSettings,backup:pBackup,audit:pAudit,payments:pPayments,calendar:pCalendar,content:pContent}[page]();
+  const body=accBar+{village:pVillage,inbox:pInbox,today:pToday,earn:pEarn,me:pMe,dashboard:pDashboard,bookings:pBookings,guides:pGuides,mytrips:pMyTrips,accounting:pAccounting,outacc:pOutAcc,payouts:pPayouts,fin:pFin,journal:pJournal,park:pPark,expense:pExpense,refund:pRefund,close:pClose,notifications:pNotifications,users:pUsers,settings:pSettings,backup:pBackup,audit:pAudit,payments:pPayments,calendar:pCalendar,content:pContent}[page]();
   return `<div class="admin"><aside class="side"><div class="who"><b>${esc(u.name)}</b><span class="mut sm">${ROLES[u.role].label}</span></div>
    ${pages.filter(p=>{const g=grpOf(p);return !g||p===g.inn[0]}).map(p=>{const g=grpOf(p);return g?`<a href="#admin-${g.inn[0]}" class="${g===cur?'on':''}">${g.label}</a>`:`<a href="#admin-${p}" class="${p===page?'on':''}">${PAGES[p]}</a>`}).join('')}
    ${u.role==='checker'?`${PUSH.sup&&!PUSH.on&&Notification.permission!=='denied'?'<a href="#admin" data-act="pushon">🔔 เปิดแจ้งเตือนในเครื่องนี้</a>':''}<a href="#admin" data-act="altest">🔊 ทดสอบเสียงแจ้งเตือน</a>`:''}<a href="#admin" data-act="reloaddata">🔄 โหลดข้อมูลล่าสุด</a><a href="#admin" data-act="chpw">🔑 เปลี่ยนรหัสผ่าน</a><a href="#admin" data-act="logout" style="color:var(--red)">ออกจากระบบ</a></aside><section>${body}</section></div>
@@ -1186,6 +1186,45 @@ function pAccounting(){
    ${L.map(b=>`<tr><td>${fmtDateS(b.date)}</td><td>${b.code}</td><td>${esc(gNames(DB,b))}</td><td class="num">${b.people}</td><td class="num">${baht(gTotal(b))}${+b.split.guide2?`<div class="sm mut">${baht(b.split.guide)}+${baht(b.split.guide2)}</div>`:''}</td><td class="num">${baht(b.split.village)}</td><td class="num">${baht(b.split.park)}</td><td class="num">${baht(+b.split.tax||0)}</td><td class="num">${baht(b.entryTotal)}</td><td class="num">${baht(b.vehicleTotal||0)}</td><td class="num">${baht(+b.shuttleTotal||0)}</td><td class="num"><b>${baht(b.total)}</b></td></tr>`).join('')||`<tr><td colspan="12" class="empty">ไม่มีรายการในช่วงนี้</td></tr>`}
    <tfoot><tr><td colspan="3">รวม</td><td class="num">${sum(b=>b.people)}</td><td class="num">${baht(G)}</td><td class="num">${baht(V)}</td><td class="num">${baht(P)}</td><td class="num">${baht(TX)}</td><td class="num">${baht(E)}</td><td class="num">${baht(VH)}</td><td class="num">${baht(SH)}</td><td class="num">${baht(G+V+P+TX+E+VH+SH)}</td></tr></tfoot></table></div></div>`;
 }
+
+/* ===== บัญชีรายจ่าย: เงินที่จ่ายออกจริง นับตามวันที่จ่าย (8 ธ.ค.) =====
+   ไกด์/หมู่บ้าน/รถรับส่ง/คืนเงิน จากข้อมูลการจอง (ใช้ได้เสมอ) · นำส่งอุทยาน/จ่ายภาษี/รายจ่ายอื่น จากสมุดบัญชี (หลังเปิดใช้) */
+let xa={preset:'month',from:'',to:'',k:''};
+const XK=[['gd','🧭','จ่ายค่าไกด์','b-warn'],['vil','🏘️','โอนส่วนกลางหมู่บ้าน','b-warn'],['shut','🚐','จ่ายค่ารถรับส่ง','b-warn'],['park','🌲','นำส่งอุทยาน','b-blue'],['ref','↩️','คืนเงินลูกค้า','b-red'],['tax','🧾','จ่ายภาษี','b-gray'],['exp','🗂️','รายจ่ายอื่น','b-red']],XL=Object.fromEntries(XK.map(x=>[x[0],x]));
+function xaRange(){const t=today();if(xa.preset==='month')return monthRange(t);if(xa.preset==='last'){const d=new Date(t+'T00:00:00');d.setDate(0);return monthRange(ymd(d))}if(xa.preset==='all')return['0000-01-01','9999-12-31'];return[xa.from||'0000-01-01',xa.to||'9999-12-31']}
+function xaData(){const r=xaRange(),A=DB.acct||{},on=!!A.on,inr=d=>!!d&&inR(d,r),R=[];
+  DB.bookings.forEach(b=>gSlots(b).forEach(x=>{if(!x.gid||!x.po.paid||!(x.amt>0))return;const d=bkkYmd(x.po.paidAt);if(inr(d))R.push({k:'gd',d,at:x.po.paidAt,desc:`ค่าไกด์ ${gName(DB,x.gid)} · ${b.code}${x.slot===2?' (ไกด์คนที่ 2)':''}`,ref:x.po.ref||'',by:x.po.paidByName||'',amt:x.amt})}));
+  vilRows('paid').forEach(v=>{const d=bkkYmd(v.paidAt);if(inr(d))R.push({k:'vil',d,at:v.paidAt,n:v.n,desc:`โอนส่วนกลางหมู่บ้าน ${v.n} กลุ่ม · เดิน ${vRange(v)}`,ref:v.ref||'',by:v.paidByName||'',amt:r2c(v.amt)})});
+  shRows('paid').forEach(v=>{const d=bkkYmd(v.paidAt);if(inr(d))R.push({k:'shut',d,at:v.paidAt,n:v.n,ppl:v.ppl,desc:`จ่ายค่ารถรับส่ง ${v.ppl} คน (${v.n} กลุ่ม) · เดิน ${vRange(v)}`,ref:v.ref||'',by:v.paidByName||'',amt:r2c(v.amt)})});
+  DB.bookings.filter(b=>b.refund?.st==='paid').forEach(b=>{const f=b.refund,d=f.date||bkkYmd(f.paidAt);if(inr(d))R.push({k:'ref',d,at:f.paidAt,desc:`คืนเงินลูกค้า ${b.code} · ${b.name}`,ref:f.ref||'',by:f.paidByName||'',amt:+f.amt||0})});
+  let L=null;if(on){(A.pr||[]).filter(x=>!x.rev&&inr(x.date)).forEach(x=>R.push({k:'park',d:x.date,at:x.at,desc:`นำส่งอุทยาน ${x.n||0} กลุ่ม${x.from?` · เดิน ${vRange(x)}`:''}${x.open?` · ยอดยกมา ${bt(x.open)}`:''}`,ref:x.ref||'',by:x.by||'',no:x.no,amt:+x.amt||0}));
+    const q={from:r[0],to:r[1],types:['exp']};L=lgFetch('xa|'+r.join('_'),q);
+    if(L)L.rows.filter(e=>!e.revBy).forEach(e=>R.push({k:e.meta?.from==='tax'||/ภาษี/.test(e.cat||'')?'tax':'exp',d:e.date,at:e.at,desc:e.desc+(e.meta?.from==='vil'?' (จากส่วนกลางหมู่บ้าน)':''),cat:e.cat||'อื่นๆ',ref:e.ref||'',by:e.by||'',no:e.no,amt:Math.abs(+e.lines?.bank||0)}))}
+  R.sort((a,b)=>(a.d+(a.at||'')).localeCompare(b.d+(b.at||'')));
+  const done=DB.bookings.filter(b=>b.status==='paid'&&isDone(b)),B=A.bal||{};
+  const owe={gd:done.reduce((s,b)=>s+gSlots(b).filter(x=>x.gid&&!x.po.paid).reduce((a,x)=>a+x.amt,0),0),vil:DB.bookings.reduce((s,b)=>s+(b.vpay?.paid?0:vilDueC(b)),0),shut:DB.bookings.reduce((s,b)=>s+(b.spay?.paid?0:shDueC(b)),0),
+    ref:DB.bookings.reduce((s,b)=>s+(b.refund?.st==='pending'?+b.refund.amt||0:0),0),park:on?+B.park||0:null,tax:on?+B.tax||0:null};
+  const all=xa.preset==='all',text=all?'ทั้งหมด':`${fmtDateS(r[0])} – ${fmtDateS(r[1])}`;
+  return {R,owe,on,wait:on&&!L,label:{text,file:all?'all':`${r[0]}_${r[1]}`.replace(/0000-01-01|9999-12-31/g,'x')}}}
+const xaSum=(R,k)=>r2c(R.filter(x=>!k||x.k===k).reduce((s,x)=>s+x.amt,0));
+function xaCards(R,owe,on){const n=k=>R.filter(x=>x.k===k),c=(k,sub,off)=>{const[,i,l]=XL[k];return `<div class="stat${xa.k===k?' xon':''}" data-act="xak" data-k="${k}" style="cursor:pointer"><div class="k">${i} ${l}</div><div class="v">${off?'—':baht(xaSum(R,k))}</div><div class="s">${off?'ใช้ได้หลังเปิดใช้สมุดบัญชี':sub}</div></div>`};
+  const cats={};n('exp').forEach(x=>cats[x.cat]=r2c((cats[x.cat]||0)+x.amt));const top=Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,2).map(([c,v])=>`${esc(c)} ${baht(v)}`).join(' · ');
+  return c('gd',`${n('gd').length} รายการ · ค้างจ่าย ${baht(owe.gd)}`)+c('vil',`${n('vil').length} ครั้ง (${n('vil').reduce((s,x)=>s+x.n,0)} กลุ่ม) · ค้างโอน ${baht(owe.vil)}`)
+   +c('shut',`${n('shut').length} ครั้ง (${n('shut').reduce((s,x)=>s+x.ppl,0)} คน) · ค้างจ่าย ${baht(owe.shut)}`)+c('park',`${n('park').length} ครั้ง · ค้างนำส่ง ${baht(owe.park)}`,!on)
+   +c('ref',`${n('ref').length} รายการ · รอโอนคืน ${baht(owe.ref)}`)+c('tax',`${n('tax').length} รายการ · สำรองภาษีเหลือ ${baht(owe.tax)}`,!on)+c('exp',`${n('exp').length} รายการ${top?' · '+top:''}`,!on)}
+const xaOwe=o=>r2c(['gd','vil','shut','park','ref'].reduce((s,k)=>s+(+o[k]||0),0));
+function pOutAcc(){const {R,owe,on,wait}=xaData(),V=xa.k?R.filter(x=>x.k===xa.k):R,T=xaSum(V);
+  return `<div class="hd"><h2>บัญชีรายจ่าย</h2><div class="row" style="gap:6px"><button class="btn ghost sm" data-act="xapdf">📄 ส่งออก PDF</button><button class="btn ghost sm" data-act="xacsv">⬇ ดาวน์โหลด CSV</button></div></div>
+  <div class="card"><div class="row" style="flex-wrap:wrap;gap:8px"><div class="tabs">${[['month','เดือนนี้'],['last','เดือนก่อน'],['all','ทั้งหมด'],['custom','กำหนดเอง']].map(([k,l])=>`<button data-act="xap" data-k="${k}" class="${xa.preset===k?'on':''}">${l}</button>`).join('')}</div>
+   ${xa.preset==='custom'?`<input type="date" style="width:auto" value="${xa.from}" data-chg="xafrom"> – <input type="date" style="width:auto" value="${xa.to}" data-chg="xato">`:''}
+   <span class="mut sm">นับเงินที่จ่ายออกจริง ตามวันที่จ่าย · ยอด “ค้าง” คือยอดคงค้าง ณ ตอนนี้</span></div></div>
+  <div class="grid4" style="margin-bottom:16px">${xaCards(R,owe,on)}
+   <div class="stat" style="background:var(--g3)"><div class="k">💸 รวมจ่ายออก</div><div class="v" style="color:#a3362a">${baht(xaSum(R))}</div><div class="s">${R.length} รายการ · ค้างจ่ายรวม ${baht(xaOwe(owe))}</div></div></div>
+  ${!on?'<p class="sm mut" style="margin-top:-6px">นำส่งอุทยาน · จ่ายภาษี · รายจ่ายอื่น จะเริ่มแสดงเมื่อเปิดใช้สมุดบัญชี (หน้า 📊 ภาพรวมการเงิน)</p>':''}
+  <div class="card"><div class="hd"><h3>รายละเอียด${xa.k?` — ${XL[xa.k][2]} <a href="#admin-outacc" data-act="xak" data-k="" class="sm" style="font-weight:400">แสดงทุกหมวด</a>`:''}</h3><b>รวม ${baht(T)}</b></div>${wait?'<div class="sm mut" style="margin-bottom:6px">กำลังโหลดรายการจากสมุดบัญชี…</div>':''}<div class="tbl-wrap"><table>
+   <tr><th>วันที่จ่าย</th><th>รายการ</th><th class="num">จำนวนเงิน</th><th class="xby">ผู้บันทึก</th></tr>
+   ${V.map(x=>`<tr><td style="white-space:nowrap">${fmtDateS(x.d)}${x.no?`<div class="sm mut">${esc(x.no)}</div>`:''}</td><td style="min-width:150px"><span class="badge ${XL[x.k][3]}" style="white-space:nowrap">${XL[x.k][1]} ${XL[x.k][2]}</span><div>${esc(x.desc)}</div>${x.ref?`<div class="sm mut">อ้างอิง ${esc(x.ref)}</div>`:''}</td><td class="num" style="white-space:nowrap"><b>${baht(x.amt)}</b></td><td class="sm xby" style="min-width:90px">${esc(x.by)}${x.at?`<div class="mut">${fmtDT(x.at)}</div>`:''}</td></tr>`).join('')||`<tr><td colspan="4" class="empty">ไม่มีรายจ่ายในช่วงนี้</td></tr>`}
+   <tfoot><tr><td colspan="2">รวม ${V.length} รายการ</td><td class="num" style="white-space:nowrap">${baht(T)}</td><td class="xby"></td></tr></tfoot></table></div></div>`}
 
 /* ส่วนกลางหมู่บ้าน: ยอดรอโอน (รวมเป็นแถวเดียว) / ที่โอนแล้ว (แยกตามครั้งที่โอน) */
 const vilDueC=b=>b.refund?(b.refund.keep==='vil'?+b.refund.keepAmt||0:0):(b.status==='paid'&&isDone(b)?+b.split?.village||0:0); // ส่วนกลางหมู่บ้านที่ต้องโอน (รวมส่วนที่ไม่คืนจากการคืนเงิน)
@@ -2134,6 +2173,15 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
     <div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ยกเลิก</button><button class="btn" type="submit">บันทึก</button></div></form>`),
   dtab:el=>{dashTab=el.dataset.k;if(dashTab==='custom'&&!dashR.from){dashR.from=today();dashR.to=upMax()}render()},
   accp:el=>{acc.preset=el.dataset.k;render()},
+  xap:el=>{xa.preset=el.dataset.k;render()},
+  xak:el=>{xa.k=xa.k===el.dataset.k?'':el.dataset.k;render()},
+  xacsv:()=>{const {R,label}=xaData(),V=xa.k?R.filter(x=>x.k===xa.k):R;dlCSV(`phangam-expense-${label.file}${xa.k?'-'+xa.k:''}.csv`,['วันที่จ่าย','หมวด','รายการ','อ้างอิง','เลขที่สมุดบัญชี','ผู้บันทึก','จำนวนเงิน'],[...V.map(x=>[x.d,XL[x.k][2],x.desc,x.ref,x.no||'',x.by,x.amt]),['รวม','','','','','',xaSum(V)]])},
+  xapdf:()=>{const {R,owe,on,label}=xaData(),V=xa.k?R.filter(x=>x.k===xa.k):R,n=k=>R.filter(x=>x.k===k).length;
+    printDoc('บัญชีรายจ่าย ผาแง่ม',`<h1>รายงานบัญชีรายจ่าย — ผาแง่ม Trail</h1><div class="sub">ช่วง: ${label.text} · นับเงินที่จ่ายออกจริง ตามวันที่จ่าย${xa.k?' · เฉพาะหมวด '+XL[xa.k][2]:''} · ${V.length} รายการ</div>
+    <table style="margin-bottom:14px"><thead><tr><th>หมวด</th><th class="n">จำนวน</th><th class="n">จ่ายแล้วในช่วงนี้</th><th class="n">ค้าง ณ วันที่ออกรายงาน</th></tr></thead><tbody>${XK.map(([k,i,l])=>`<tr><td>${i} ${l}</td><td class="n">${(['park','tax','exp'].includes(k)&&!on)?'-':n(k)}</td><td class="n">${(['park','tax','exp'].includes(k)&&!on)?'-':baht(xaSum(R,k))}</td><td class="n">${k==='tax'?(on?'สำรองคงเหลือ '+baht(owe.tax):'-'):k==='exp'?'':owe[k]==null?'-':baht(owe[k])}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>รวม</td><td class="n">${R.length}</td><td class="n">${baht(xaSum(R))}</td><td class="n">${baht(xaOwe(owe))}</td></tr></tfoot></table>
+    <table><thead><tr><th>วันที่จ่าย</th><th>หมวด</th><th>รายการ</th><th>อ้างอิง</th><th>ผู้บันทึก</th><th class="n">จำนวนเงิน</th></tr></thead><tbody>${V.map(x=>`<tr><td>${fmtDateS(x.d)}${x.no?'<br><span style="color:#888">'+esc(x.no)+'</span>':''}</td><td>${XL[x.k][2]}</td><td>${esc(x.desc)}</td><td>${esc(x.ref)}</td><td>${esc(x.by)}</td><td class="n">${baht(x.amt)}</td></tr>`).join('')||'<tr><td colspan="6" style="text-align:center;color:#888">ไม่มีรายจ่ายในช่วงนี้</td></tr>'}</tbody>
+    <tfoot><tr><td colspan="5">รวม</td><td class="n">${baht(xaSum(V))}</td></tr></tfoot></table>`,true)},
   ptab:el=>{payTab=el.dataset.k;render()},
   bkst:el=>{bkF.status=el.dataset.k;render()},
   gtab:el=>{gTab=el.dataset.k;render()},
@@ -2377,7 +2425,7 @@ document.addEventListener('change',async e=>{
   if(el.dataset.chimg){const f=el.files[0];if(!f)return;const k2=el.dataset.chimg;const d=await shrinkTo(f,1000,.9);const u=d&&await uploadImg(d);if(!u)return;chImgDraft[k2]=u;document.getElementById('chprev_'+k2).innerHTML=`<img src="${u}" style="max-width:160px;border-radius:8px;border:1px solid var(--line)"> <span class="sm mut">ยังไม่บันทึก</span>`;return}
   if(!k)return;
   if(k==='bkstatus')bkF.status=el.value;else if(k==='bkfrom')bkF.from=el.value;else if(k==='bkto')bkF.to=el.value;else if(k==='bkq')bkF.q=el.value;else if(k==='bksort')bkF.sort=el.value;else if(k==='bkslip')bkF.slip=el.value;else if(k==='bkvq'){BKV.q=el.value.trim();BKV.n=200}else if(k==='bkvst'){BKV.st=el.value;BKV.n=200}
-  else if(k==='accfrom')acc.from=el.value;else if(k==='accto')acc.to=el.value;else if(k==='auf')auF=el.value;else if(k==='qdate')qDate=el.value||today();else if(k==='rcfrom'||k==='rcto'){const t=today();let v=el.value||(k==='rcfrom'?rc.from:rc.to);if(v>t)v=t;if(k==='rcfrom')rc.from=v;else rc.to=v;if(rc.from>rc.to){const x=rc.from;rc.from=rc.to;rc.to=x}if(rcUnits(rc.from,rc.to)[rc.unit]>RC_MAX)rc.unit=rcAuto(rc.from,rc.to)}else if(k==='dfrom'){dashR.from=el.value}else if(k==='dto'){dashR.to=el.value}else if(k==='upfrom'){upR.from=el.value}else if(k==='upto'){upR.to=el.value}else if(k==='calfrom'){calR.from=el.value;if(calR.to<calR.from)calR.to=calR.from}else if(k==='calto')calR.to=el.value;
+  else if(k==='accfrom')acc.from=el.value;else if(k==='accto')acc.to=el.value;else if(k==='xafrom')xa.from=el.value;else if(k==='xato')xa.to=el.value;else if(k==='auf')auF=el.value;else if(k==='qdate')qDate=el.value||today();else if(k==='rcfrom'||k==='rcto'){const t=today();let v=el.value||(k==='rcfrom'?rc.from:rc.to);if(v>t)v=t;if(k==='rcfrom')rc.from=v;else rc.to=v;if(rc.from>rc.to){const x=rc.from;rc.from=rc.to;rc.to=x}if(rcUnits(rc.from,rc.to)[rc.unit]>RC_MAX)rc.unit=rcAuto(rc.from,rc.to)}else if(k==='dfrom'){dashR.from=el.value}else if(k==='dto'){dashR.to=el.value}else if(k==='upfrom'){upR.from=el.value}else if(k==='upto'){upR.to=el.value}else if(k==='calfrom'){calR.from=el.value;if(calR.to<calR.from)calR.to=calR.from}else if(k==='calto')calR.to=el.value;
   else if(k==='jrfrom')jr.from=el.value;else if(k==='jrto')jr.to=el.value;else if(k==='jrtype')jr.type=el.value;else if(k==='jrq')jr.q=el.value.trim();else if(k==='pkfrom')pk.from=el.value;else if(k==='pkto')pk.to=el.value;
   else if(k==='reassign'){call('reassign',{id:el.dataset.id,guideId:el.value,slot:+el.dataset.slot||1});return}
   render();
