@@ -241,8 +241,9 @@ export async function easyslipVerify(env, src, opt = {}) {
   const payload = typeof src === 'string' ? src : src?.payload;
   try {
     let r;
-    if (payload) r = await fetch(`${base}/v1/verify?payload=${encodeURIComponent(payload)}${dupQ ? '&checkDuplicate=true' : ''}`, { headers: auth });
-    else { const fd = new FormData(); fd.append('file', new Blob([src.file], { type: src.type || 'image/jpeg' }), 'slip.' + ((src.type || '').split('/')[1] || 'jpg')); if (dupQ) fd.append('checkDuplicate', 'true'); r = await fetch(`${base}/v1/verify`, { method: 'POST', headers: auth, body: fd }) }
+    const signal = AbortSignal.timeout(+env.EASYSLIP_TIMEOUT_MS || 15000); // EasySlip ตอบช้า/ค้าง → ไม่ให้ลูกค้ารอเงียบ (9 ธ.ค.) — นับเป็นระบบตรวจขัดข้อง: รับสลิปไว้ "รอตรวจสลิป"
+    if (payload) r = await fetch(`${base}/v1/verify?payload=${encodeURIComponent(payload)}${dupQ ? '&checkDuplicate=true' : ''}`, { headers: auth, signal });
+    else { const fd = new FormData(); fd.append('file', new Blob([src.file], { type: src.type || 'image/jpeg' }), 'slip.' + ((src.type || '').split('/')[1] || 'jpg')); if (dupQ) fd.append('checkDuplicate', 'true'); r = await fetch(`${base}/v1/verify`, { method: 'POST', headers: auth, body: fd, signal }) }
     const j = await r.json().catch(() => ({})), d = j.data || null, m = j.message || '';
     const pick = x => ({ amount: +(x.amount?.amount ?? x.amount) || 0, ref: x.transRef || '', time: x.date || null,
       recv: [x.receiver?.account?.bank?.account, x.receiver?.account?.proxy?.account].filter(Boolean).map(String),
@@ -250,7 +251,7 @@ export async function easyslipVerify(env, src, opt = {}) {
     if (r.ok && j.status === 200 && d) return { ok: true, provider: 'EasySlip', ...pick(d), msg: 'ตรวจกับธนาคารผ่าน' };
     if (m === 'duplicate_slip' && d) return { ok: true, dup: true, provider: 'EasySlip', ...pick(d), msg: ES_MSG.duplicate_slip };
     return { ok: false, provider: 'EasySlip', code: m, notFound: m === 'slip_not_found', amount: 0, ref: '', msg: ES_MSG[m] || `ตรวจไม่ผ่าน (${m || r.status})` };
-  } catch (e) { return { ok: false, provider: 'EasySlip', code: 'net', amount: 0, ref: '', msg: 'ติดต่อ EasySlip ไม่ได้' } }
+  } catch (e) { return { ok: false, provider: 'EasySlip', code: 'net', amount: 0, ref: '', msg: e?.name === 'TimeoutError' ? 'EasySlip ตอบช้า (เกิน 15 วินาที)' : 'ติดต่อ EasySlip ไม่ได้' } }
 }
 
 /* เจ้าหน้าที่กด "ส่งตรวจซ้ำ" (engine เรียก EasySlip แล้วส่งผลมา) — ใช้กติกาเดียวกับตอนลูกค้าแนบสลิป
@@ -802,6 +803,21 @@ export const publicActions = {
     const k = String(p.k || '').slice(0, 12), t = String(p.t || '').slice(0, 200), dc = String(p.dupCode || '').slice(0, 12);
     (b.slipRej = b.slipRej || []).push({ at: nowISO(), k, t, ...(dc ? { dup: dc } : {}) }); if (b.slipRej.length > 20) b.slipRej = b.slipRej.slice(-20);
     db.$actor = { id: '-', name: 'ลูกค้า (' + b.name + ')', role: 'public' }; log(db, 'slip', `ปฏิเสธสลิป ${b.code}: ${SLIP_RK[k] || k}${dc ? ' (ซ้ำกับ ' + dc + ')' : ''}`);
+    return { ok: true };
+  },
+  /* ความพยายามแนบสลิปแต่ละครั้ง (9 ธ.ค.) — ลูกค้าแจ้ง "กดส่งแล้วเงียบหาย" → เก็บผล/สาเหตุให้หลังบ้านเห็น
+     p: {code, phone, aid, st: start|fail|blocked|rej|ok, why, ua, net, kb, src} · รายงานจากหน้าเว็บลูกค้า และ worker (src=server) */
+  slipTry(db, p) {
+    const code = String(p.code || '').trim().toUpperCase(), phone = String(p.phone || '').replace(/\D/g, ''), b = db.bookings.find(x => x.code === code && x.phone === phone);
+    const aid = String(p.aid || '').replace(/[^\w-]/g, '').slice(0, 24); if (!b || !aid) return { ok: true };
+    const st = ['start', 'fail', 'blocked', 'rej', 'ok'].includes(p.st) ? p.st : 'fail', L = b.slipTry || (b.slipTry = []);
+    let e = L.find(x => x.aid === aid);
+    if (!e) { e = { aid, at: nowISO() }; L.push(e); if (L.length > 20) b.slipTry = L.slice(-20) }
+    const prev = e.st; e.st = prev === 'ok' ? 'ok' : st; e.up = nowISO(); e.src = p.src === 'server' ? 'server' : 'client';
+    const why = String(p.why || '').slice(0, 160); if (why && st !== 'start') e.why = why;
+    if (p.ua) e.ua = String(p.ua).slice(0, 60); if (p.net) e.net = String(p.net).slice(0, 24); if (+p.kb > 0) e.kb = Math.min(1e6, Math.round(+p.kb));
+    if (e.st === 'ok' && b.slipTry.every(x => x.st === 'ok')) delete b.slipTry; // ส่งสำเร็จตั้งแต่ครั้งแรก → ไม่ต้องเก็บ
+    else if ((st === 'fail' || st === 'blocked') && prev !== st && prev !== 'ok') { db.$actor = { id: '-', name: 'ลูกค้า (' + b.name + ')', role: 'public' }; log(db, 'slip', `แนบสลิปไม่สำเร็จ ${b.code}: ${why || '-'}${e.ua ? ' · ' + e.ua : ''}`) }
     return { ok: true };
   },
   slipCheck(db, p) { const r = slipValidate(db, p); return { ok: true, skipVerify: !!(r.dup || r.notSlip) } }, // สลิปซ้ำ/ไม่ใช่สลิป → ไม่ต้องเสียโควตาตรวจกับธนาคาร // ตรวจก่อนอัปโหลด (เรียกจาก worker เท่านั้น)
