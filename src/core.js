@@ -459,7 +459,9 @@ export function dayQueue(db, date, prevSb = []) { // prevSb = เวรฉุก
     if (urg.length < SB_SKIP) { urg.push(g.id); continue }
     if (!uBusy.has(g.id) && !prevSb.includes(g.id)) sb.push(g.id); // เป็นเวรเมื่อวานแล้ว → ข้ามไปคนถัดไป
   }
-  return { last, lastDate: lastN?.date || null, urg, sb: day.length ? sb : [], n: day.filter(b => !b.urgent).length, u: day.filter(b => b.urgent).length, pen };
+  // คนถัดไปสำหรับงานเร่งด่วนงานต่อไป (10 ธ.ค.): ลำดับเดียวกัน ข้ามคนที่มีงานวันนั้นแล้ว (ปกติหรือเร่งด่วน) — หลังบ้านแสดงแทนคนที่รับงานแล้ว
+  const nx = R.filter(g => !nBusy.has(g.id) && !uBusy.has(g.id) && !unavailOn(db, g.id, date)).slice(0, SB_SKIP).map(g => g.id);
+  return { last, lastDate: lastN?.date || null, urg, nx, sb: day.length ? sb : [], n: day.filter(b => !b.urgent).length, u: day.filter(b => b.urgent).length, pen };
 }
 /* เวรฉุกเฉินคำนวณต่อเนื่องทีละวัน (8 ธ.ค.): คนที่เป็นเวรเมื่อวานไม่เป็นเวรซ้ำวันนี้ — กรณีวันถัดไปมีกลุ่มน้อย คิวปกติขยับแค่ 1–2 คน ช่วงเวรจะทับกัน
    เริ่มคำนวณจาก 35 วันก่อนวันนี้เสมอ เพื่อให้ผลตรงกันทุกหน้า (หลังบ้าน/แอปไกด์) */
