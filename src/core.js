@@ -1078,8 +1078,19 @@ export const adminActions = {
   reschedule(db, p) { // แก้ไขการจอง: วัน/เวลา + จำนวนคน/รถ — รอชำระเงิน หรือ ชำระแล้วที่ยังไม่เริ่มเดินทาง
     need(db.$actor, 'cancel'); const b = byId(db, p.id), s = db.settings; if (b.promo) fail('การจองโปรโมชั่นเดินฟรีเลื่อนวันไม่ได้ — ยกเลิกแล้วให้ลูกค้าจองใหม่');
     if (promoOn(db, p.date)) fail('วันที่เลือกเป็นวันโปรโมชั่นเดินฟรี (ไม่มีไกด์) — เลื่อนการจองปกติมาวันนี้ไม่ได้');
-    const pend = b.status === 'pending';
-    if (!pend && (b.status !== 'paid' || isLocked({ ...b, manual: false }))) fail('แก้ไขได้เฉพาะการจองที่รอชำระเงิน หรือชำระแล้วและยังไม่เริ่มเดินทาง');
+    const pend = b.status === 'pending', was = b.trip;
+    /* เลื่อนวันเดินหลังบันทึก "ลูกค้าไม่มา" / "ลูกค้ายกเลิก (ไม่คืนเงิน)" (10 ธ.ค.) → เปิดงานใหม่ในวันใหม่ · ไกด์เดิมพาเดินถ้าว่าง (ใช้คิวกับงานนี้แล้ว) ไม่งั้นจัดตามคิว
+       ค่าไกด์/หมู่บ้าน/รถรับส่ง/อุทยานของวันเดิมยกเลิก (ยังไม่จ่าย) → จ่ายเมื่อเดินจริงวันใหม่ */
+    const re = b.status === 'paid' && ['noshow', 'paidcancel'].includes(was);
+    if (re) {
+      if (!(p.reopen === true || p.reopen === '1')) fail('การจองนี้บันทึกว่าลูกค้าไม่มา/ยกเลิกแล้ว — ใช้ปุ่ม “เลื่อนวันเดิน”');
+      if (b.payout?.paid || b.payout2?.paid) fail('จ่ายค่าไกด์ของงานนี้ไปแล้ว — ยกเลิกการจ่ายในหน้าเบิกจ่ายไกด์ก่อน แล้วค่อยเลื่อนวัน');
+      if (b.vpay?.paid) fail('โอนส่วนกลางหมู่บ้านของงานนี้ไปแล้ว — ยกเลิกการโอนก่อน แล้วค่อยเลื่อนวัน');
+      if (b.spay?.paid) fail('จ่ายค่ารถรับส่งของงานนี้ไปแล้ว — ยกเลิกการจ่ายก่อน แล้วค่อยเลื่อนวัน');
+      if (b.ppay) fail('นำส่งค่าอุทยานของงานนี้ไปแล้ว — เลื่อนวันไม่ได้');
+      if (p.date === b.date && p.time === b.time) fail('กรุณาเลือกวันหรือเวลาเดินใหม่');
+    }
+    if (!pend && (b.status !== 'paid' || isLocked({ ...b, manual: false, ...(re ? { trip: 'assigned' } : {}) }))) fail('แก้ไขได้เฉพาะการจองที่รอชำระเงิน หรือชำระแล้วและยังไม่เริ่มเดินทาง');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(p.date || '') || !slotList(db).includes(p.time)) fail('กรุณาเลือกวันและเวลา');
     const od = b.date, ot = b.time, moved = p.date !== od || p.time !== ot;
     if (moved && p.date < today()) fail('เลื่อนไปวันที่ผ่านมาแล้วไม่ได้');
@@ -1117,6 +1128,11 @@ export const adminActions = {
       b.$chg = { people: from.people !== people ? [from.people, people] : null, veh: from.vehicles !== vehicles || from.motos !== motos ? [vt(from.vehicles, from.motos), vt(vehicles, motos)] : null, diff, how, oT };
     }
     let ch = [], oldNames = gNames(db, b);
+    if (re) { // เปิดงานใหม่: กลับเป็น "มอบหมายแล้ว" · ล็อกไกด์เดิมไว้ (ถ้าวันใหม่ไม่ว่าง ด้านล่างปลดล็อกแล้วจัดตามคิว) · ล้างการตอบรับ/ปฏิเสธงานเร่งด่วนของวันเดิม
+      (b.reopen ||= []).push({ at: nowISO(), by: db.$actor.name, was, date: od, time: ot, note: b.closeNote || '' });
+      b.trip = 'assigned'; delete b.endedAt; delete b.closeNote; delete b.uack; delete b.declined; if (gIds(b).length) b.manual = true;
+      parts.push(`เปิดงานใหม่ (เดิมบันทึก${was === 'noshow' ? 'ลูกค้าไม่มา' : 'ลูกค้ายกเลิก ไม่คืนเงิน'})`);
+    }
     if (moved) {
       const oldKey = qKey(b), oldIds = gIds(b); b.date = p.date; b.time = p.time; b.urgent = isUrgentAt(db, b.date, b.time) || undefined; // ย้ายมาเดินภายใน 12 ชม. = งานเร่งด่วน
       if (b.manual && oldIds.some(id => guideBlocked(db, id, b.date, b.time, b.id, b))) b.manual = false;
