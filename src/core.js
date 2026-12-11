@@ -690,7 +690,7 @@ export function bookingView(b) {
   if (b.status === 'pending' && b.partial?.length) { const P = partSum(b); o.part = { paid: P, need: +b.total, remain: r2(+b.total - P), waiting: b.slip === b.partial[b.partial.length - 1].url, n: b.partial.length } }
   if (b.overpay?.amt) o.over = { amt: b.overpay.amt, st: b.overpay.st, toSet: !!b.overpay.to }; if (b.status === 'pending' && b.slip && b.slipIssue?.length) { const c = b.slipIssue.map(x => x.c).filter(Boolean); if (c.length) o.slipIssue = c } if (b.refund) o.refund = { amt: b.refund.amt, st: b.refund.st, date: b.refund.date || null, toSet: !!b.refund.to, conv: !!b.promo?.conv, auto: !!b.refund.auto }; o.phone = b.phone.replace(/^(\d{3})\d+(\d{3})$/, '$1xxxx$2'); if (b.email) o.email = b.email.replace(/^(.{2})[^@]*(@.*)$/, '$1***$2'); return o;
 }
-const safeUser = u => ({ id: u.id, no: u.no || null, username: u.username, name: u.name, email: u.email || '', phone: u.phone || '', role: u.role, guideId: u.guideId || null, active: u.active, line: !!u.lineUserId, lineEv: u.lineEv || null });
+const safeUser = u => ({ offAt: u.offAt || null, offBy: u.offBy || null, id: u.id, no: u.no || null, username: u.username, name: u.name, email: u.email || '', phone: u.phone || '', role: u.role, guideId: u.guideId || null, active: u.active, line: !!u.lineUserId, lineEv: u.lineEv || null });
 export function adminState(db, actor) {
   const base = { settings: { ...db.settings, lineRcpt: rcptOut(db.settings) }, site: db.site, rotSeq: db.rotSeq, lastGuideId: db.lastGuideId, me: safeUser(actor), today: today(), notifSeenAt: db.users.find(u => u.id === actor.id)?.notifSeenAt || '' };
   if (actor.role === 'guide') {
@@ -1438,8 +1438,28 @@ ${SITE_URL}/#admin-today`;
     if (!u && pw.length < 8) fail('รหัสผ่านต้องมีอย่างน้อย 8 ตัว'); if (u && pw && pw.length < 8) fail('รหัสผ่านต้องมีอย่างน้อย 8 ตัว');
     if (u && u.id === db.$actor.id && (p.role !== 'superadmin' || !p.active)) fail('ไม่สามารถลดสิทธิ์/ระงับบัญชีตัวเองได้');
     const isNew = !u; if (isNew) { u = { id: 'u' + uid() }; db.users.push(u) }
+    const wasOn = !isNew && u.active;
     Object.assign(u, { username, name, email, phone, role: p.role, guideId: p.role === 'guide' ? p.guideId || null : null, active: !!p.active }); if (pw) u.pw = await ctx.hash(pw);
+    if (wasOn && !u.active) { u.offAt = nowISO(); u.offBy = db.$actor.name; (db.$dropUsers ||= []).push(u.id) } else if (u.active) { delete u.offAt; delete u.offBy }
     log(db, 'user', `${isNew ? 'เพิ่ม' : 'แก้ไข'}ผู้ใช้ ${u.username} (${ROLES[u.role].label})`); return { msg: 'บันทึกแล้ว' };
+  },
+  /* หยุดใช้งานชั่วคราว / เปิดใช้งาน / ลบผู้ใช้ (11 ธ.ค.) — หยุดใช้งาน: เข้าระบบไม่ได้ + ออกจากระบบทุกเครื่องทันที · ข้อมูลเดิมอยู่ครบ */
+  userActive(db, p) {
+    need(db.$actor, 'users'); const u = db.users.find(x => x.id === p.id) || fail('ไม่พบผู้ใช้'), on = !!p.active;
+    if (u.id === db.$actor.id) fail('ไม่สามารถหยุดใช้งานบัญชีตัวเองได้');
+    if (!on && u.role === 'superadmin' && !db.users.some(x => x !== u && x.active && x.role === 'superadmin')) fail('ต้องมีผู้ดูแลระบบสูงสุดที่ใช้งานอยู่อย่างน้อย 1 คน');
+    if (u.active === on) return { msg: on ? 'บัญชีนี้ใช้งานอยู่แล้ว' : 'บัญชีนี้หยุดใช้งานอยู่แล้ว' };
+    u.active = on; if (on) { delete u.offAt; delete u.offBy } else { u.offAt = nowISO(); u.offBy = db.$actor.name; (db.$dropUsers ||= []).push(u.id) }
+    log(db, 'user', `${on ? 'เปิดใช้งาน' : 'หยุดใช้งานชั่วคราว'}ผู้ใช้ ${u.username} (${u.name} · ${ROLES[u.role]?.label || u.role})`);
+    return { msg: on ? `เปิดใช้งาน ${u.name} แล้ว` : `หยุดใช้งาน ${u.name} ชั่วคราวแล้ว — ออกจากระบบทุกเครื่อง` };
+  },
+  userDelete(db, p) {
+    need(db.$actor, 'users'); const u = db.users.find(x => x.id === p.id) || fail('ไม่พบผู้ใช้');
+    if (u.id === db.$actor.id) fail('ไม่สามารถลบบัญชีตัวเองได้');
+    if (u.role === 'superadmin' && !db.users.some(x => x !== u && x.active && x.role === 'superadmin')) fail('ต้องมีผู้ดูแลระบบสูงสุดที่ใช้งานอยู่อย่างน้อย 1 คน');
+    db.users = db.users.filter(x => x !== u); (db.$dropUsers ||= []).push(u.id);
+    log(db, 'user', `ลบผู้ใช้ ${u.username} (${u.name} · ${ROLES[u.role]?.label || u.role}${u.guideId ? ' · ผูกกับไกด์ ' + gName(db, u.guideId) : ''})`);
+    return { msg: `ลบผู้ใช้ ${u.name} แล้ว` };
   },
   async changePassword(db, p, ctx) {
     const u = db.users.find(x => x.id === db.$actor.id); if (!await ctx.verify(String(p.old || ''), u.pw)) fail('รหัสผ่านเดิมไม่ถูกต้อง');

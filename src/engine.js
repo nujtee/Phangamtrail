@@ -218,6 +218,7 @@ export class Engine extends DurableObject {
         const p = await req.json().catch(() => ({})), username = String(p.username || '').trim(), k = 'lg:' + username.toLowerCase(), f = this.fails.get(k);
         if (f && f.n >= 5 && Date.now() - f.t < 10 * 60e3) return json({ error: 'ใส่รหัสผิดหลายครั้ง กรุณารอ 10 นาที' }, 429);
         const db = await this.load(); const u = db.users.find(x => x.username === username && x.active);
+        if (!u) { const off = db.users.find(x => x.username === username && !x.active); if (off && await verifyPw(String(p.password || ''), off.pw)) return json({ error: 'บัญชีนี้ถูกหยุดใช้งานชั่วคราว — กรุณาติดต่อผู้ดูแลระบบ' }, 403) }
         if (!u || !await verifyPw(String(p.password || ''), u.pw)) { this.fails.set(k, { n: (f && Date.now() - f.t < 10 * 60e3 ? f.n : 0) + 1, t: Date.now() }); return json({ error: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' }, 401) }
         this.fails.delete(k);
         const token = [...crypto.getRandomValues(new Uint8Array(32))].map(b => b.toString(16).padStart(2, '0')).join('');
