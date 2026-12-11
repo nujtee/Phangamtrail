@@ -895,6 +895,29 @@ const parkDue = b => r2((+b.split?.park || 0) + (b.phold === 'fund' ? 0 : (+b.en
 const parkOpen = b => b.status === 'paid' && isDone(b) && !!b.lk?.done && !b.ppay; // จบงานหลังเปิดใช้สมุด และยังไม่นำส่ง
 /* ครั้งเดียว (6 ธ.ค. 69 ผู้ใช้ขอ): แยก "สำรองภาษี" ฿100 ออกจากค่าอุทยาน ฿400 → อุทยาน ฿300 + สำรองภาษี ฿100
    ทั้งค่าตั้งต้นและการจองเดิมทุกสถานะ (รวมงานที่จบแล้ว) · ยกเว้นงานที่นำส่งเงินอุทยานไปแล้ว (b.ppay — เงินออกไปแล้วตามยอดเดิม) */
+/* แก้กรณีที่ผ่านมา (11 ธ.ค. · ครั้งเดียว ธง urgReschedV1):
+   ① งานที่จองแบบเร่งด่วนแล้วลูกค้าเลื่อนวันไป (ไม่เร่งด่วนแล้ว) แต่ยังผูกกับไกด์เร่งด่วนเดิม/ล็อกไว้ → ปลดแล้วจับคู่คิวไกด์ปกติใหม่
+   ② จักพันธ์ถูกย้ายท้ายคิวเพราะบันทึกลูกค้าไม่มางานเร่งด่วน PG1173 → คืนลำดับเดิม ต่อจากพนาพร (ผู้ใช้เลือก) */
+export function migrateUrgResched(db) {
+  const s = db.settings; if (s.urgReschedV1) return null; s.urgReschedV1 = true; const t = today(), out = [];
+  const orig = b => { const r = (b.resched || [])[0]; if (r?.from) { const [d, tm] = r.from.split(' '); return { d, tm } } const o = (b.reopen || [])[0]; return o ? { d: o.date, tm: o.time } : null };
+  let k0 = null;
+  for (const b of db.bookings) {
+    if (b.status !== 'paid' || b.promo || b.date < t || !['assigned', 'unassigned'].includes(b.trip) || b.startedAt) continue;
+    const o = orig(b); if (!o || !b.createdAt || !isUrgentAt(db, o.d, o.tm, Date.parse(b.createdAt))) continue; // เดิมเป็นงานเร่งด่วน
+    const lastAt = Date.parse((b.resched || []).slice(-1)[0]?.at || (b.reopen || []).slice(-1)[0]?.at || b.createdAt);
+    if (isUrgentAt(db, b.date, b.time, lastAt)) continue; // เลื่อนแล้วยังเร่งด่วนอยู่ → ใช้กติกาเร่งด่วน
+    if (!(b.urgent || b.manual || b.uack || (b.declined || []).some(x => x.urgent))) continue; // จับคู่คิวปกติอยู่แล้ว
+    const was = gNames(db, b); delete b.urgent; b.manual = false; delete b.uack; if (b.declined) { b.declined = b.declined.filter(x => !x.urgent); if (!b.declined.length) delete b.declined }
+    out.push(`${b.code} (${fmtDateS(b.date)} ${b.time} · เดิม ${was || '-'})`); const k = qKey(b); if (!k0 || k < k0) k0 = k;
+  }
+  let ch = []; if (k0) ch = rerunFrom(db, k0);
+  const G = db.guides.filter(g => !g.reserve && g.active).sort((a, b) => a.priority - b.priority), jk = G.filter(g => g.firstName === 'จักพันธ์'), pn = G.filter(g => g.firstName === 'พนาพร');
+  let pos = '';
+  if (jk.length === 1 && pn.length === 1 && G.indexOf(jk[0]) > G.indexOf(pn[0]) + 1) { /* ยังไม่ได้คืนลำดับ (ถ้าแอดมินแก้เองแล้วจะไม่ยุ่ง) */ const M = G.filter(g => g !== jk[0]); M.splice(M.indexOf(pn[0]) + 1, 0, jk[0]); M.forEach((g, i) => g.priority = i + 1); normalizePriorities(db, null); pos = `คืนลำดับคิว ${jk[0].firstName} ${jk[0].lastName} → #${jk[0].priority} ต่อจาก${pn[0].firstName}` }
+  if (out.length || pos) log(db, 'assign', `แก้กรณีงานเร่งด่วนที่ลูกค้าเลื่อนวัน: ${out.length ? `จับคู่คิวไกด์ปกติใหม่ ${out.join(', ')}${ch.length ? ` (จัดคิวใหม่ ${ch.length} งาน)` : ''}` : 'ไม่มีงานที่ต้องจับคู่ใหม่'}${pos ? ' · ' + pos : ''}`);
+  return { n: out.length, pos };
+}
 export function migrateTaxSplit(db) {
   const s = db.settings; if (s.taxSplitV1) return null;
   s.taxSplitV1 = true; const sp = s.split || {};
@@ -1058,16 +1081,16 @@ export const adminActions = {
     if (b.checked) fail(`กลุ่มนี้ผ่านการตรวจแล้ว (โดย ${b.checked.byName} ${hhmm(b.checked.at)} น.) — ถ้ากดผิดให้ผู้ดูแลระบบยกเลิกการตรวจก่อน`);
     if (b.status !== 'paid' || b.trip !== 'assigned' || !b.guideId) fail('บันทึกลูกค้าไม่มาได้เฉพาะงานที่ชำระแล้วและยังไม่เริ่มเดินทาง');
     if (b.date > today()) fail('บันทึกลูกค้าไม่มาได้ตั้งแต่วันเดินป่าเป็นต้นไป');
-    b.trip = 'noshow'; b.endedAt = nowISO(); b.closeNote = 'แจ้งโดย ' + db.$actor.name; gIds(b).forEach(id => moveToLast(db, id));
-    log(db, 'noshow', `ลูกค้าไม่มา ${b.code} — ไกด์ ${gNames(db, b)} ได้ค่าไกด์ตามปกติ · ย้ายไปลำดับสุดท้าย`); dayDoneCheck(db, b.date);
-    return { msg: 'บันทึกแล้ว — ส่งค่าไกด์ไปหน้าเบิกจ่าย และย้ายไกด์ไปต่อท้ายคิว' };
+    b.trip = 'noshow'; b.endedAt = nowISO(); b.closeNote = 'แจ้งโดย ' + db.$actor.name; if (!b.urgent) gIds(b).forEach(id => moveToLast(db, id)); // งานเร่งด่วนไม่ใช่คิวปกติ → ไม่ย้ายท้ายคิว (11 ธ.ค.)
+    log(db, 'noshow', `ลูกค้าไม่มา ${b.code} — ไกด์ ${gNames(db, b)} ได้ค่าไกด์ตามปกติ · ${b.urgent ? 'งานเร่งด่วน: คงลำดับคิวปกติเดิม' : 'ย้ายไปลำดับสุดท้าย'}`); dayDoneCheck(db, b.date);
+    return { msg: b.urgent ? 'บันทึกแล้ว — ส่งค่าไกด์ไปหน้าเบิกจ่าย (งานเร่งด่วน: ไกด์คงลำดับคิวเดิม)' : 'บันทึกแล้ว — ส่งค่าไกด์ไปหน้าเบิกจ่าย และย้ายไกด์ไปต่อท้ายคิว' };
   },
   paidcancel(db, p) {
     need(db.$actor, 'cancel'); const b = byId(db, p.id); if (b.promo) fail('การจองโปรโมชั่นเดินฟรี ใช้ปุ่ม “ยกเลิก”');
     if (b.status !== 'paid' || isLocked({ ...b, manual: false })) fail('รายการนี้ยกเลิกไม่ได้');
     const G = gIds(b).map(id => gObj(db, id)).filter(Boolean); b.trip = 'paidcancel'; b.endedAt = nowISO(); b.closeNote = 'แจ้งโดย ' + db.$actor.name;
-    G.forEach(g => { notifyGuide(db, g, b, 'paidcancel'); moveToLast(db, g.id) }); dayDoneCheck(db, b.date);
-    log(db, 'paidcancel', `ลูกค้ายกเลิก ${b.code} (ไม่คืนเงิน) — ${G.length ? 'ไกด์ ' + gNames(db, b) + ' ได้ค่าไกด์ตามปกติ · ย้ายไปลำดับสุดท้าย' : 'ไม่มีไกด์ได้รับมอบหมาย'}`);
+    G.forEach(g => { notifyGuide(db, g, b, 'paidcancel'); if (!b.urgent) moveToLast(db, g.id) }); dayDoneCheck(db, b.date);
+    log(db, 'paidcancel', `ลูกค้ายกเลิก ${b.code} (ไม่คืนเงิน) — ${G.length ? 'ไกด์ ' + gNames(db, b) + ' ได้ค่าไกด์ตามปกติ · ' + (b.urgent ? 'งานเร่งด่วน: คงลำดับคิวปกติเดิม' : 'ย้ายไปลำดับสุดท้าย') : 'ไม่มีไกด์ได้รับมอบหมาย'}`);
     return { msg: 'บันทึกการยกเลิกแล้ว' };
   },
   reschedOpts(db, p) { // รอบเวลาที่ว่างของวันใหม่ (ไม่นับการจองนี้เอง) — ใช้ในหน้าต่างเปลี่ยนวันเดินป่า
@@ -1078,7 +1101,7 @@ export const adminActions = {
   reschedule(db, p) { // แก้ไขการจอง: วัน/เวลา + จำนวนคน/รถ — รอชำระเงิน หรือ ชำระแล้วที่ยังไม่เริ่มเดินทาง
     need(db.$actor, 'cancel'); const b = byId(db, p.id), s = db.settings; if (b.promo) fail('การจองโปรโมชั่นเดินฟรีเลื่อนวันไม่ได้ — ยกเลิกแล้วให้ลูกค้าจองใหม่');
     if (promoOn(db, p.date)) fail('วันที่เลือกเป็นวันโปรโมชั่นเดินฟรี (ไม่มีไกด์) — เลื่อนการจองปกติมาวันนี้ไม่ได้');
-    const pend = b.status === 'pending', was = b.trip;
+    const pend = b.status === 'pending', was = b.trip, wasU = !!b.urgent;
     /* เลื่อนวันเดินหลังบันทึก "ลูกค้าไม่มา" / "ลูกค้ายกเลิก (ไม่คืนเงิน)" (10 ธ.ค.) → เปิดงานใหม่ในวันใหม่ · ไกด์เดิมพาเดินถ้าว่าง (ใช้คิวกับงานนี้แล้ว) ไม่งั้นจัดตามคิว
        ค่าไกด์/หมู่บ้าน/รถรับส่ง/อุทยานของวันเดิมยกเลิก (ยังไม่จ่าย) → จ่ายเมื่อเดินจริงวันใหม่ */
     const re = b.status === 'paid' && ['noshow', 'paidcancel'].includes(was);
@@ -1130,12 +1153,14 @@ export const adminActions = {
     let ch = [], oldNames = gNames(db, b);
     if (re) { // เปิดงานใหม่: กลับเป็น "มอบหมายแล้ว" · ล็อกไกด์เดิมไว้ (ถ้าวันใหม่ไม่ว่าง ด้านล่างปลดล็อกแล้วจัดตามคิว) · ล้างการตอบรับ/ปฏิเสธงานเร่งด่วนของวันเดิม
       (b.reopen ||= []).push({ at: nowISO(), by: db.$actor.name, was, date: od, time: ot, note: b.closeNote || '' });
-      b.trip = 'assigned'; delete b.endedAt; delete b.closeNote; delete b.uack; delete b.declined; if (gIds(b).length) b.manual = true;
+      b.trip = 'assigned'; delete b.endedAt; delete b.closeNote; delete b.uack; delete b.declined; if (gIds(b).length && !wasU) b.manual = true; // งานเร่งด่วน → ไม่ล็อกไกด์เดิม (จับคู่คิวใหม่)
       parts.push(`เปิดงานใหม่ (เดิมบันทึก${was === 'noshow' ? 'ลูกค้าไม่มา' : 'ลูกค้ายกเลิก ไม่คืนเงิน'})`);
     }
     if (moved) {
       const oldKey = qKey(b), oldIds = gIds(b); b.date = p.date; b.time = p.time; b.urgent = isUrgentAt(db, b.date, b.time) || undefined; // ย้ายมาเดินภายใน 12 ชม. = งานเร่งด่วน
       if (b.manual && oldIds.some(id => guideBlocked(db, id, b.date, b.time, b.id, b))) b.manual = false;
+      /* งานเร่งด่วนที่ลูกค้าเลื่อนวัน (11 ธ.ค.): ไม่เร่งด่วนแล้ว/ย้ายวัน → จับคู่คิวใหม่ (ปกติหรือเร่งด่วนของวันใหม่) · ไกด์เร่งด่วนเดิมไม่ย้ายตามลูกค้า ยังเป็นคนถัดไปของคิวเร่งด่วนเหมือนเดิม */
+      if (wasU && (!b.urgent || b.date !== od)) { b.manual = false; delete b.uack; if (b.declined) { b.declined = b.declined.filter(x => !x.urgent); if (!b.declined.length) delete b.declined } if (b.rlock) b.rlock = b.rlock.filter(id => gObj(db, id)?.reserve); parts.push(b.urgent ? 'จับคู่คิวเร่งด่วนของวันใหม่' : 'ไม่เร่งด่วนแล้ว → จับคู่คิวไกด์ปกติ') }
       ch = rerunFrom(db, [oldKey, qKey(b)].sort()[0]); const mine = ch.find(c => c.b === b);
       oldIds.filter(id => hasGuide(b, id) && !(mine && !mine.old.includes(id))).forEach(id => { const g = gObj(db, id); if (g) notifyGuide(db, g, b, 'new') }); // ไกด์เดิม → แจ้งวันใหม่
       (b.resched ||= []).push({ at: nowISO(), by: db.$actor.name, from: `${od} ${ot}`, to: `${b.date} ${b.time}`, force: full || undefined });
@@ -1306,6 +1331,15 @@ export const adminActions = {
     return { msg };
   },
   guideToggle(db, p) { need(db.$actor, 'editGuides'); const g = gObj(db, p.id) || fail('ไม่พบไกด์'); g.active = !g.active; normalizePriorities(db, null); log(db, 'guide', `${g.active ? 'เปิด' : 'ปิด'}ใช้งานไกด์ ${g.firstName}`); return {} },
+  guideSetPos(db, p) { // ย้ายไกด์ไปลำดับที่ N (11 ธ.ค.)
+    need(db.$actor, 'editGuides'); const me = gObj(db, p.id) || fail('ไม่พบไกด์'), k = me.reserve ? 'rOrder' : 'priority';
+    const L = db.guides.filter(g => !!g.reserve === !!me.reserve && g.active).sort((a, b) => (a[k] || 0) - (b[k] || 0)), n = Math.round(+p.pos);
+    if (!me.active) fail('ไกด์คนนี้ปิดใช้งานอยู่'); if (!(n >= 1 && n <= L.length)) fail(`ลำดับต้องอยู่ระหว่าง 1–${L.length}`);
+    const from = L.indexOf(me) + 1; if (from === n) return { msg: 'อยู่ลำดับนี้แล้ว' };
+    const M = L.filter(g => g !== me); M.splice(n - 1, 0, me); M.forEach((g, i) => g[k] = i + 1); normalizePriorities(db, null);
+    log(db, 'guide', `ย้ายลำดับ${me.reserve ? 'ไกด์สำรอง' : 'คิว'} ${me.firstName} ${me.lastName} #${from} → #${n}${p.note ? ' — ' + str(p.note, 120) : ''}`);
+    return { msg: `ย้าย ${me.firstName} ไปลำดับที่ ${n} แล้ว` };
+  },
   guideMove(db, p) {
     need(db.$actor, 'editGuides'); const me = gObj(db, p.id) || fail('ไม่พบไกด์'), k = me.reserve ? 'rOrder' : 'priority';
     const L = db.guides.filter(g => !!g.reserve === !!me.reserve).sort((a, b) => (a[k] || 0) - (b[k] || 0)), i = L.indexOf(me), j = i + (+p.d);

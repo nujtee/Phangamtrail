@@ -1,6 +1,6 @@
 // Durable Object: ทุกคำสั่งถูกประมวลผลทีละคำสั่ง (ไม่มีการจองชนกัน) และบันทึกลง SQLite ของ Durable Object
 import { DurableObject } from 'cloudflare:workers';
-import { seedState, publicState, adminState, publicActions, adminActions, expirePending, sendReminders, lateStartAlerts, reserveTick, ledgerSync, migrateTaxSplit, ALLDONE_ROLES, urgentTick, urgentFor, urgentDue, urgentInit, UserError, uid, nowISO, ROLES, PERM, easyslipVerify, slipRecheckApply } from './core.js';
+import { seedState, publicState, adminState, publicActions, adminActions, expirePending, sendReminders, lateStartAlerts, reserveTick, ledgerSync, migrateTaxSplit, migrateUrgResched, ALLDONE_ROLES, urgentTick, urgentFor, urgentDue, urgentInit, UserError, uid, nowISO, ROLES, PERM, easyslipVerify, slipRecheckApply } from './core.js';
 
 const COLLS = ['guides', 'users', 'bookings', 'unavail'];
 const COUNTERS = ['rotSeq', 'lastGuideId', 'seq', 'lastReminder'];
@@ -78,6 +78,12 @@ export class Engine extends DurableObject {
       Object.assign(db, { $actor: { id: '-', name: 'ระบบ', role: 'system' }, $audit: [], $notify: [], $ledger: [], $ledgerUpd: [], $ledgerReset: false });
       migrateTaxSplit(db); if (db.acct?.on) try { ledgerSync(db) } catch (e) { console.error('ledgerSync taxSplit', e) }
       this.persist(); db.$audit = []; db.$notify = []; db.$actor = null;
+    }
+    if (!db.settings.urgReschedV1) { // แก้กรณีงานเร่งด่วนที่ลูกค้าเลื่อนวัน (ครั้งเดียว · 11 ธ.ค.)
+      Object.assign(db, { $actor: { id: '-', name: 'ระบบ', role: 'system' }, $audit: [], $notify: [], $ledger: [], $ledgerUpd: [], $ledgerReset: false });
+      try { migrateUrgResched(db) } catch (e) { console.error('urgResched', e); db.settings.urgReschedV1 = true }
+      if (db.acct?.on) try { ledgerSync(db) } catch (e) { console.error('ledgerSync urgResched', e) }
+      this.persist(); const pend = db.$notify; db.$audit = []; db.$notify = []; db.$actor = null; if (pend.length) this.ctx.waitUntil(this.deliver(pend)); // แจ้งไกด์ที่งานเปลี่ยน
     }
     if (db.settings.extraGuideFee === undefined) { db.settings.extraGuideFee = +db.settings.split?.guide || 700; this.persist() } // ค่าไกด์เพิ่ม (กลุ่มเกินจำนวนต่อไกด์)
     if (db.users.some(u => !u.no)) this.persist();
