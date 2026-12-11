@@ -744,13 +744,15 @@ function renderLogin(){
 }
 /* ===== แอปไกด์ (PWA) ===== */
 const photoLink=b=>(b.startPhoto?` <button class="btn ghost sm" data-act="viewphoto" data-t="ก่อนเดิน" data-src="${esc(b.startPhoto)}">📷 รูปก่อนเดิน</button>`:'')+(b.endPhoto?` <button class="btn ghost sm" data-act="viewphoto" data-t="หลังเดินเสร็จ" data-src="${esc(b.endPhoto)}">📷 รูปหลังเดิน</button>`:'');
+/* ยอดเงินที่ลูกค้าโอนจอง แสดงต่อจากชื่อผู้จอง (11 ธ.ค.) — ไม่แสดงถ้าบทบาทนั้นไม่ได้รับข้อมูลยอดเงิน (เช่น เจ้าหน้าที่ตรวจ) */
+const payAmtTag=b=>b.total==null?'':b.promo?' · <b style="color:var(--g)">ฟรี (โปรโมชัน)</b>':` · <b style="color:var(--g)">โอน ${baht(+b.total||0)}</b>${b.status==='pending'?' <span class="sm" style="color:var(--warn)">(รอชำระ)</span>':''}`;
 function jobCard(b,asGuide){const g=gObj(DB,b.guideId),cls=b.trip==='started'?'started':isDone(b)?'done':'';const tel=String(b.phone||'').replace(/[^\d+]/g,'');
   const me_=me()?.guideId,G=gIds(b).map(id=>gObj(DB,id)).filter(Boolean),co=G.filter(x=>x.id!==me_),miss=missingG(b),two=needG(b)>1;
   const gList=G.map((x,i)=>`${two?`<span class="sm mut">${i?'ไกด์คนที่ 2':'ไกด์หลัก'}:</span> `:''}${esc(x.firstName+' '+x.lastName)}${asGuide?'':uackBadge(b,x.id)}`).join('<br>');
   const gRow=asGuide?(two?`<dt>ไกด์ร่วม</dt><dd>${co.length?co.map(x=>esc(x.firstName+' '+x.lastName)).join(', '):'<b style="color:var(--red)">ยังไม่มีไกด์คนที่ 2</b>'}<div class="sm mut">กลุ่มนี้ใช้ไกด์ ${needG(b)} คน</div></dd>`:'')
     :`<dt>ไกด์${two?` (${needG(b)} คน)`:''}</dt><dd>${gList||''}${miss?`${gList?'<br>':''}<b style="color:var(--red)">${G.length?'ยังขาดไกด์อีก '+miss+' คน':'ยังไม่มีไกด์'}</b>${pendReq(b).length?`<div class="sm" style="color:var(--blue)">รอไกด์สำรองตอบ: ${esc(pendReq(b).map(r=>gName(DB,r.gid)).join(', '))}</div>`:''}`:''}</dd>`;
   return `<div class="card job ${cls}"><div class="hd"><div><div class="big">${b.time} น.</div><div class="sm mut">${fmtDate(b.date)} · ${b.code}</div></div>${trB(b)}</div>
-   <dl class="kv"><dt>ผู้จอง</dt><dd><b>${esc(b.name)}</b> · ${b.people} คน${two?' · <b>👥 ไกด์ '+needG(b)+' คน</b>':''}<div class="sm mut">${paxText(b.pax||{})}${b.vehicles||b.motos?` · ${vehText(b)}`:''}</div></dd>${gRow}${b.note?`<dt>หมายเหตุ</dt><dd>${esc(b.note)}</dd>`:''}${asGuide&&b.checked?`<dt>การตรวจ</dt><dd style="color:var(--g)">✅ ผ่านการตรวจ ${ckWhen(b.checked)}</dd>`:''}${b.startedAt?`<dt>เริ่ม</dt><dd>${fmtDT(b.startedAt)}${photoLink(b)}</dd>`:''}${b.endedAt?`<dt>สิ้นสุด</dt><dd>${fmtDT(b.endedAt)}</dd>`:''}</dl>
+   <dl class="kv"><dt>ผู้จอง</dt><dd><b>${esc(b.name)}</b>${payAmtTag(b)} · ${b.people} คน${two?' · <b>👥 ไกด์ '+needG(b)+' คน</b>':''}<div class="sm mut">${paxText(b.pax||{})}${b.vehicles||b.motos?` · ${vehText(b)}`:''}</div></dd>${gRow}${b.note?`<dt>หมายเหตุ</dt><dd>${esc(b.note)}</dd>`:''}${asGuide&&b.checked?`<dt>การตรวจ</dt><dd style="color:var(--g)">✅ ผ่านการตรวจ ${ckWhen(b.checked)}</dd>`:''}${b.startedAt?`<dt>เริ่ม</dt><dd>${fmtDT(b.startedAt)}${photoLink(b)}</dd>`:''}${b.endedAt?`<dt>สิ้นสุด</dt><dd>${fmtDT(b.endedAt)}</dd>`:''}</dl>
    <div class="callrow">${tel?`<a href="tel:${tel}">📞 โทรลูกค้า</a>`:''}${b.line?`<a href="https://line.me/ti/p/~${encodeURIComponent(b.line)}" target="_blank" rel="noopener">💬 LINE ลูกค้า</a>`:''}${(asGuide?co:G).filter(x=>x.phone).map(x=>`<a href="tel:${esc(x.phone)}">📞 ${asGuide?'โทรไกด์ร่วม':'โทรไกด์'}${G.length>1?' '+esc(x.firstName):''}</a>`).join('')}</div>
    <div class="acts">${tripButtons(b,asGuide)}${asGuide?'':ckHTML(b)}</div></div>`}
 const unreadN=()=>me()?.role==='guide'?(DB.notifications||[]).filter(n=>n.at>(DB.notifSeenAt||'')).length:0;
@@ -1155,7 +1157,7 @@ function pMyTrips(){
   const L=DB.bookings.filter(b=>hasGuide(b,g.id)&&b.status!=='cancelled').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
   const act=L.filter(b=>!isDone(b)),done=L.filter(b=>isDone(b)).reverse().slice(0,10);
   const card=b=>`<div class="card"><div class="hd"><h3>${fmtDate(b.date)} · ${b.time} น.</h3>${trB(b)}</div>
-   <dl class="kv"><dt>รหัส</dt><dd>${b.code}</dd><dt>ผู้จอง</dt><dd>${esc(b.name)} · ${esc(b.phone)}</dd><dt>จำนวน</dt><dd>${b.people} คน${needG(b)>1?` · 👥 ไกด์ ${needG(b)} คน<div class="sm mut">ไกด์ร่วม: ${esc(gIds(b).filter(id=>id!==g.id).map(id=>gName(DB,id)).join(', ')||'ยังไม่มี')}</div>`:''}</dd><dt>การชำระ</dt><dd>${stB(b)}</dd>${b.note?`<dt>หมายเหตุ</dt><dd>${esc(b.note)}</dd>`:''}
+   <dl class="kv"><dt>รหัส</dt><dd>${b.code}</dd><dt>ผู้จอง</dt><dd>${esc(b.name)}${payAmtTag(b)} · ${esc(b.phone)}</dd><dt>จำนวน</dt><dd>${b.people} คน${needG(b)>1?` · 👥 ไกด์ ${needG(b)} คน<div class="sm mut">ไกด์ร่วม: ${esc(gIds(b).filter(id=>id!==g.id).map(id=>gName(DB,id)).join(', ')||'ยังไม่มี')}</div>`:''}</dd><dt>การชำระ</dt><dd>${stB(b)}</dd>${b.note?`<dt>หมายเหตุ</dt><dd>${esc(b.note)}</dd>`:''}
    ${b.startedAt?`<dt>เริ่ม</dt><dd>${fmtDT(b.startedAt)}${photoLink(b)}</dd>`:''}${b.endedAt?`<dt>สิ้นสุด</dt><dd>${fmtDT(b.endedAt)}</dd>`:''}</dl>
    <div style="margin-top:10px">${tripButtons(b,true)}</div></div>`;
   const owed=done.reduce((a,b)=>a+gSlots(b).filter(x=>x.gid===g.id&&!x.po.paid).reduce((s,x)=>s+x.amt,0),0);
