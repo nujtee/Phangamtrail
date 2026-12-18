@@ -338,7 +338,7 @@ const ROLES={
   guide:{label:'ไกด์',pages:['today','mytrips','inbox','earn','me']},
   checker:{label:'เจ้าหน้าที่ตรวจก่อนเริ่มเดิน',pages:['calendar']}
 };
-const PAGES={backup:'📂 ดูไฟล์สำรอง',refund:'↩️ คืนเงิน',close:'🔒 ปิดงวด/รายงาน',fin:'📊 ภาพรวมการเงิน',journal:'📒 สมุดรายวัน',park:'🌲 นำส่งอุทยาน',expense:'🧾 รายจ่าย/รายรับอื่น',inbox:'🔔 แจ้งเตือน',village:'🏘️ บัญชีหมู่บ้าน/รถรับส่ง',today:'📍 งานวันนี้',earn:'💵 รายได้',me:'📱 แอปและแจ้งเตือน',content:'🌐 จัดการเนื้อหาเว็บไซต์',calendar:'📅 ปฏิทิน',payments:'💳 ช่องทางรับชำระเงิน',dashboard:'📊 แดชบอร์ด',bookings:'📋 รายการจอง',guides:'🧭 มอบหมายงานไกด์',mytrips:'🥾 งานของฉัน',accounting:'💰 บัญชีรายรับ',outacc:'💸 บัญชีรายจ่าย',payouts:'🏦 เบิกจ่ายไกด์',notifications:'🔔 การแจ้งเตือน',users:'👥 จัดการผู้ใช้',settings:'⚙️ ตั้งค่าราคา/ระบบ',audit:'🗂️ บันทึกการใช้งาน'};
+const PAGES={backup:'📂 ดูไฟล์สำรอง',refund:'↩️ คืนเงิน',close:'🔒 ปิดงวด/รายงาน',fin:'📊 ภาพรวมการเงิน',journal:'📒 สมุดรายวัน',park:'🌲 นำส่งอุทยาน',expense:'🧾 รายจ่าย/รายรับอื่น',inbox:'🔔 แจ้งเตือน',village:'🏘️ บัญชีหมู่บ้าน/อุทยาน/รถรับส่ง',today:'📍 งานวันนี้',earn:'💵 รายได้',me:'📱 แอปและแจ้งเตือน',content:'🌐 จัดการเนื้อหาเว็บไซต์',calendar:'📅 ปฏิทิน',payments:'💳 ช่องทางรับชำระเงิน',dashboard:'📊 แดชบอร์ด',bookings:'📋 รายการจอง',guides:'🧭 มอบหมายงานไกด์',mytrips:'🥾 งานของฉัน',accounting:'💰 บัญชีรายรับ',outacc:'💸 บัญชีรายจ่าย',payouts:'🏦 เบิกจ่ายไกด์',notifications:'🔔 การแจ้งเตือน',users:'👥 จัดการผู้ใช้',settings:'⚙️ ตั้งค่าราคา/ระบบ',audit:'🗂️ บันทึกการใช้งาน'};
 const PERM={
   confirmPay:['superadmin','admin','finance'],
   assign:['superadmin','admin','guidemgr','staff'],
@@ -1266,7 +1266,20 @@ function pVillage(){const v=DB.settings.villageAcct||{},sp=+DB.settings.split?.v
    ${ed?'<div style="margin-top:12px"><button class="btn" type="submit">บันทึกบัญชีหมู่บ้าน</button></div>':''}</form></div>
   <div class="card"><div class="hd"><h3>ยอดค้างโอนให้หมู่บ้าน</h3><a class="btn ghost sm" href="#admin-payouts">ไปหน้าเบิกจ่าย →</a></div>
    ${pend?`<div class="v" style="font-size:24px;font-weight:700">${baht(pend.amt)}</div><div class="sm mut">${pend.n} กลุ่ม · เดิน ${vRange(pend)}</div>`:'<span class="mut">ไม่มียอดค้างโอน 🎉</span>'}</div>
+  ${parkAcctCard()}
   ${shuttleAcctCard()}`}
+/* บัญชีอุทยาน (18 ธ.ค.): ปลายทางนำส่งเงินอุทยาน — ยอดค้างนับผ่านสมุดบัญชี (เหมือนหน้า นำส่งอุทยาน) */
+function parkOwe(){const A=DB.acct||{};if(!A.on)return null;const po=DB.bookings.filter(parkOpenC),rd=po.filter(b=>!parkWaitC(b)).sort((a,b)=>a.date.localeCompare(b.date));
+  return {amt:r2c(rd.reduce((s,b)=>s+parkDueC(b),0)+(+A.openPark||0)),n:rd.length,open:+A.openPark||0,from:rd[0]?.date,to:rd.at(-1)?.date,wait:po.filter(parkWaitC).length}}
+const parkAcctLine=(v,cp)=>v.accountNo?`${esc(v.bankName)} · ${esc(v.accountName)} · <b>${esc(v.accountNo)}</b>${cp?` <button type="button" class="btn ghost sm" data-act="copy" data-v="${esc(v.accountNo)}">คัดลอก</button>`:''}`:'';
+function parkAcctCard(){const v=DB.settings.parkAcct||{},ed=can('payments'),o=parkOwe(),pp=+DB.settings.split?.park||0;
+  return `<h2 style="margin-top:22px">บัญชีอุทยาน</h2><p class="mut sm" style="margin-top:-6px">บัญชีที่นำส่งเงินให้อุทยาน (ส่วนอุทยาน ${baht(pp)} ต่อกลุ่ม + ค่าเข้าอุทยาน + ค่ารถ) · แสดงในหน้า นำส่งอุทยาน และใบปะหน้า · ไม่บังคับมีบัญชี (นำส่งเงินสดได้)</p>
+  <div class="card"><h3>🌲 ข้อมูลบัญชี</h3><form data-form="parkacct">${acctFields('park',v,ed,['เช่น กรุงไทย','เช่น อุทยานแห่งชาติ…'])}
+   ${ed?'<div style="margin-top:12px"><button class="btn" type="submit">บันทึกบัญชีอุทยาน</button></div>':''}</form></div>
+  <div class="card"><div class="hd"><h3>ยอดค้างนำส่งอุทยาน</h3>${DB.acct?.on?'<a class="btn ghost sm" href="#admin-park">ไปหน้านำส่งอุทยาน →</a>':''}</div>
+   ${!o?'<span class="mut">ยอดค้างนำส่งแสดงได้หลังเปิดใช้สมุดบัญชี (ระบบนับยอดนำส่งอุทยานผ่านสมุดบัญชี)</span>'
+    :o.amt>0?`<div class="v" style="font-size:24px;font-weight:700">${bt(o.amt)}</div><div class="sm mut">${o.n?`${o.n} กลุ่ม · เดิน ${vRange({from:o.from,to:o.to})}`:''}${o.open?`${o.n?' · รวม':''}ยอดยกมา ${bt(o.open)}`:''}</div>`:'<span class="mut">ไม่มียอดค้างนำส่ง 🎉</span>'}
+   ${o?.wait?`<div class="sm" style="margin-top:6px;color:var(--warn,#b26a00)">❓ รอถามอุทยาน ${o.wait} กลุ่ม (ลูกค้าไม่มา/ยกเลิกหลังชำระ) — ยังไม่รวมในยอดนี้</div>`:''}</div>`}
 function shuttleAcctCard(){const v=DB.settings.shuttleAcct||{},ed=can('payments'),sp=shRows('unpaid')[0];
   return `<h2 style="margin-top:22px">บัญชีผู้รับค่ารถรับส่ง</h2><p class="mut sm" style="margin-top:-6px">ค่ารถรับส่ง ${baht(+(DB.settings.shuttleFee??40))} ต่อคน (เปลี่ยนราคาได้ที่ ⚙️ ตั้งค่าราคา/ระบบ) · ค้างจ่ายเมื่อจบงาน รวมกลุ่มที่ลูกค้าไม่มา/ยกเลิกไม่คืนเงิน · ไม่บังคับมีบัญชี (จ่ายเงินสดได้)</p>
   <div class="card"><h3>🚐 ข้อมูลบัญชี</h3><form data-form="shuttle">${acctFields('shuttle',v,ed,['เช่น กสิกรไทย','เช่น นายสมชาย ใจดี (รถรับส่ง)'])}
@@ -1407,7 +1420,7 @@ const pkTable=(D,S,lump,print)=>{const c=print?'n':'num';return `<table><thead><
 function parkCover(D,S,lump,info){const g=+DB.settings.split?.park||0;
   printDoc('ใบปะหน้านำส่งเงินอุทยาน ผาแง่ม',`<h1>ใบปะหน้าการนำส่งเงินให้อุทยานแห่งชาติ — ผาแง่ม Trail</h1><div class="sub">${info.no?`เลขที่รายการ ${esc(info.no)} · `:''}${info.date?`วันที่นำส่ง ${fmtDate(info.date)}`:'ร่าง (ยังไม่ได้บันทึกนำส่ง)'}${info.ref?` · ใบเสร็จอุทยานเลขที่ ${esc(info.ref)}`:''}</div>
   <div class="info"><div>ช่วงวันเดินป่า: <b>${D.length?vRange({from:D[0].date,to:D[D.length-1].date}):'-'}</b></div><div>จำนวน: <b>${S.n} กลุ่ม · คนไทย ${S.ta} · ต่างชาติ ${S.fa} คน · รถยนต์ ${S.cars} · จยย. ${S.motos} คัน</b></div>
-  <div>ส่วนอุทยานจากค่าบริการ: <b>${bt(S.svc)}</b> (${S.n} กลุ่ม × ${bt(g)})</div><div>ค่าเข้าอุทยาน ${bt(S.entry)} · ค่ารถ ${bt(S.veh)}</div><div style="grid-column:1/-1;font-size:15px">ยอดนำส่งรวม: <b>${bt(S.tot+lump)}</b></div></div>
+  <div>ส่วนอุทยานจากค่าบริการ: <b>${bt(S.svc)}</b> (${S.n} กลุ่ม × ${bt(g)})</div><div>ค่าเข้าอุทยาน ${bt(S.entry)} · ค่ารถ ${bt(S.veh)}</div>${DB.settings.parkAcct?.accountNo?`<div style="grid-column:1/-1">บัญชีอุทยาน: <b>${parkAcctLine(DB.settings.parkAcct)}</b></div>`:''}<div style="grid-column:1/-1;font-size:15px">ยอดนำส่งรวม: <b>${bt(S.tot+lump)}</b></div></div>
   ${pkTable(D,S,lump,true)}<div class="sig" style="--c:2"><div>ผู้นำส่ง<br><br>(${esc(info.by||me()?.name||'')})</div><div>ผู้รับเงิน (เจ้าหน้าที่อุทยาน)<br><br>(.............................................)</div></div>`)}
 function pPark(){const A=DB.acct||{};if(!A.on)return notOn('นำส่งอุทยาน');
   const {D,S,lump,tot}=pkSel(),po=DB.bookings.filter(parkOpenC).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),wait=po.filter(parkWaitC),dec=po.filter(b=>b.phold&&holdAmtC(b)>0),PR=A.pr||[];
@@ -1416,6 +1429,7 @@ function pPark(){const A=DB.acct||{};if(!A.on)return notOn('นำส่งอ�
      :can('acctPost')?`<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="phold" data-id="${b.id}" data-to="park">อุทยานเก็บ → นำส่ง</button><button class="btn ghost sm" data-act="phold" data-id="${b.id}" data-to="fund">อุทยานไม่เก็บ → กองทุน</button></div>`:badge(['รอถามอุทยาน','b-warn'])}</td></tr>`;
   return `<div class="hd"><h2>นำส่งเงินให้อุทยาน</h2><div class="row" style="gap:6px"><button class="btn ghost sm" data-act="pkcover">🖨 ใบปะหน้า (ร่าง)</button></div></div>
   <div class="card"><div class="hd"><h3>ยอดค้างนำส่ง</h3><b style="font-size:20px">${bt(tot)}</b></div>
+   <p class="sm" style="margin:-4px 0 10px">🌲 บัญชีอุทยาน: ${DB.settings.parkAcct?.accountNo?parkAcctLine(DB.settings.parkAcct,1):`<span class="mut">ยังไม่ได้ตั้งค่า</span>`}${can('payments')?` · <a href="#admin-village">${DB.settings.parkAcct?.accountNo?'แก้ไข':'ตั้งค่าบัญชีอุทยาน'}</a>`:''}</p>
    <div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:10px"><span class="sm">วันที่เดินป่า</span><input type="date" style="width:auto" value="${pk.from}" data-chg="pkfrom"> – <input type="date" style="width:auto" value="${pk.to}" data-chg="pkto">${pk.from||pk.to?'<button class="btn ghost sm" data-act="pkclr">ทั้งหมด</button>':''}
     ${A.openPark>0?`<label class="sm" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" style="width:auto" data-act="pkopen" ${pk.open?'checked':''}> รวมยอดยกมา ${bt(A.openPark)}</label>`:''}</div>
    <div class="tbl-wrap">${pkTable(D,S,lump)}</div>
@@ -1510,6 +1524,7 @@ const ACCT_ACT={
   pkcov:el=>{const r=(DB.acct?.pr||[]).find(x=>x.no===el.dataset.no);if(!r)return;const L=DB.bookings.filter(b=>b.ppay?.no===r.no),D=parkDays(L);parkCover(D,pkSum(D),+r.open||0,r)},
   pkpay:()=>{const {S,lump,tot}=pkSel();if(!(tot>0))return toast('ไม่มียอดค้างนำส่งในช่วงนี้');
     openModal(`<h3>🌲 บันทึกนำส่งเงินให้อุทยาน</h3><div class="price" style="text-align:left;margin:0 0 10px"><b style="font-size:20px">${bt(tot)}</b><div class="sm">${S.n} กลุ่ม${S.n?` · ส่วนอุทยาน ${bt(S.svc)} · ค่าเข้า ${bt(S.entry)} · ค่ารถ ${bt(S.veh)}`:''}${lump?` · ยอดยกมา ${bt(lump)}`:''}</div></div>
+    ${DB.settings.parkAcct?.accountNo?`<p class="sm" style="margin:-4px 0 10px">โอนเข้า 🌲 ${parkAcctLine(DB.settings.parkAcct,1)}</p>`:''}
     <form data-form="pkpay" data-total="${tot}" data-open="${lump?1:0}"><div class="grid2"><div class="field"><label>วันที่นำส่ง *</label><input type="date" name="date" value="${today()}" min="${DB.acct.start}" max="${today()}" required></div>
     <div class="field"><label>เลขที่ใบเสร็จของอุทยาน</label><input name="ref" placeholder="เช่น เล่ม 12 เลขที่ 345"></div></div>
     <div class="field"><label>หมายเหตุ</label><input name="note"></div>${proofField()}
@@ -1694,7 +1709,7 @@ function resetCard(){if(me()?.role!=='superadmin')return '';const others=DB.user
   ${opt('logs','บันทึกการใช้งาน + แจ้งเตือน','บันทึกการใช้งานทั้งหมด และกล่องแจ้งเตือนของแอดมิน/ไกด์')}
   ${opt('guides',`รายชื่อไกด์ทั้งหมด (${DB.guides.length} คน)`,'ไกด์หลัก ไกด์สำรอง วันที่ไม่ว่าง การผูก LINE และบัญชีเข้าใช้ของไกด์ (ต้องล้างการจองด้วย)')}
   ${opt('users',`ผู้ใช้หลังบ้านคนอื่น (${others} คน)`,'ลบผู้ใช้หลังบ้านทุกคน เก็บไว้เฉพาะบัญชีของคุณ')}
-  <p class="sm mut" style="margin:10px 0">ไม่ถูกล้าง: ราคา รอบเวลา ช่องทางรับเงิน บัญชีหมู่บ้าน หัวใบเสร็จ ข้อความ/รูปหน้าเว็บ ฤดูกาลปิดรับจอง ตั้งค่าบัญชี และบัญชีของคุณ</p>
+  <p class="sm mut" style="margin:10px 0">ไม่ถูกล้าง: ราคา รอบเวลา ช่องทางรับเงิน บัญชีหมู่บ้าน/อุทยาน/รถรับส่ง หัวใบเสร็จ ข้อความ/รูปหน้าเว็บ ฤดูกาลปิดรับจอง ตั้งค่าบัญชี และบัญชีของคุณ</p>
   <button class="btn red" data-act="rstopen"${RST.bk?'':' disabled'}>ขั้นที่ 3 ล้างข้อมูล…</button> <span class="sm mut" id="rsthint">${RST.bk?'':'ดาวน์โหลดไฟล์สำรองก่อน ปุ่มนี้จึงจะกดได้'}</span></div>`}
 const RST_ACT={
   rstp:el=>{const P=RST.parts,k=el.dataset.k;P[k]=el.checked;if(k==='guides'&&el.checked)P.bookings=true;if(k==='bookings'&&!el.checked)P.guides=false;
@@ -1869,7 +1884,7 @@ function pSettings(){setTimeout(updSplit,0);const s=DB.settings,sp=s.split,sumSp
    <input type="hidden" name="er_tc" value="${esc(s.entryRates.tc??0)}"><input type="hidden" name="er_fc" value="${esc(s.entryRates.fc??0)}"></div>
   <div class="card">${H('🚐','ค่ารถรับส่ง','คิดต่อคน ทุกคนในการจอง · บวกเข้ายอดจอง')}
    <div class="g" style="--c:4">${F('shuttleFee','ค่ารถรับส่ง',s.shuttleFee??40,'บาท/คน',{hint:'มีผลกับการจองใหม่ — การจองเดิมใช้ราคาตอนจอง · ใส่ 0 = ไม่เก็บ'})}</div>
-   <p class="sm mut" style="margin:6px 0 0">เงินส่วนนี้แยกเป็น “ค้างจ่ายค่ารถรับส่ง” เมื่อจบงาน (รวมลูกค้าไม่มา/ยกเลิกไม่คืนเงิน) · ยืนยันจ่ายที่หน้า 🏦 เบิกจ่าย · บัญชีผู้รับเงินตั้งที่ 🏘️ บัญชีหมู่บ้าน/รถรับส่ง</p></div>
+   <p class="sm mut" style="margin:6px 0 0">เงินส่วนนี้แยกเป็น “ค้างจ่ายค่ารถรับส่ง” เมื่อจบงาน (รวมลูกค้าไม่มา/ยกเลิกไม่คืนเงิน) · ยืนยันจ่ายที่หน้า 🏦 เบิกจ่าย · บัญชีผู้รับเงินตั้งที่ 🏘️ บัญชีหมู่บ้าน/อุทยาน/รถรับส่ง</p></div>
   <div class="card" id="spcard">${H('🧮','การแบ่งสัดส่วนค่าบริการต่อกลุ่ม','รวมกันต้องเท่ากับค่าบริการต่อกลุ่ม')}
    <div class="g" style="--c:4">${F('sp_guide','<i class="dot" style="background:var(--g)"></i>ค่าไกด์',sp.guide,'บาท')}${F('sp_village','<i class="dot" style="background:#e0a33a"></i>ส่วนกลางหมู่บ้าน',sp.village,'บาท')}${F('sp_park','<i class="dot" style="background:#4f86c6"></i>ค่าอุทยาน',sp.park,'บาท')}${F('sp_tax','<i class="dot" style="background:#8a63b8"></i>สำรองภาษี',sp.tax||0,'บาท',{hint:'กันไว้จ่ายภาษี'})}</div>
    <div class="spbar" id="spbar"></div><div class="sm" id="spsum"></div><div id="spfix"></div></div>
@@ -2574,6 +2589,7 @@ document.addEventListener('submit',async e=>{
   if(kind==='areopen'){if(await call('acctReopen',{ym:f.dataset.m,reason:fd.reason}))closeModal();return}
   if(kind==='lrev'){if(await call('acctReverse',{no:f.dataset.no,reason:fd.reason}))closeModal();return}
   if(kind==='village'){call('villageAcctSave',{bankName:fd.bankName,accountName:fd.accountName,accountNo:fd.accountNo});return}
+  if(kind==='parkacct'){call('parkAcctSave',{bankName:fd.bankName,accountName:fd.accountName,accountNo:fd.accountNo});return}
   if(kind==='shuttle'){call('shuttleAcctSave',{bankName:fd.bankName,accountName:fd.accountName,accountNo:fd.accountNo});return}
   }finally{if(btn&&document.body.contains(btn))btn.disabled=false}
 });

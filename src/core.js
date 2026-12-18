@@ -695,7 +695,7 @@ export function adminState(db, actor) {
   const base = { settings: { ...db.settings, lineRcpt: rcptOut(db.settings) }, site: db.site, rotSeq: db.rotSeq, lastGuideId: db.lastGuideId, me: safeUser(actor), today: today(), notifSeenAt: db.users.find(u => u.id === actor.id)?.notifSeenAt || '' };
   if (actor.role === 'guide') {
     return {
-      ...base, settings: { ...db.settings, channels: {}, villageAcct: {}, acct: undefined, lineRcpt: undefined }, site: undefined,
+      ...base, settings: { ...db.settings, channels: {}, villageAcct: {}, parkAcct: {}, acct: undefined, lineRcpt: undefined }, site: undefined,
       guides: db.guides.filter(g => g.id === actor.guideId), users: [],
       coGuides: [...new Set(db.bookings.filter(b => hasGuide(b, actor.guideId) && b.status !== 'cancelled').flatMap(gIds))].filter(id => id !== actor.guideId)
         .map(id => gObj(db, id)).filter(Boolean).map(g => ({ id: g.id, firstName: g.firstName, lastName: g.lastName, phone: g.phone || '' })), // ไกด์ร่วมงาน (กลุ่มใหญ่ 2 ไกด์)
@@ -710,7 +710,7 @@ export function adminState(db, actor) {
   if (actor.role === 'checker') { // เจ้าหน้าที่ตรวจก่อนเริ่มเดิน: เฉพาะข้อมูลที่หน้าปฏิทินใช้ (ไม่มีเบอร์โทร/อีเมล/สลิป/ยอดเงิน)
     const K = ['id', 'code', 'date', 'time', 'people', 'pax', 'vehicles', 'motos', 'name', 'status', 'trip', 'promo', 'guideId', 'guide2Id', 'guidesNeeded', 'checked', 'createdAt'];
     return {
-      ...base, settings: { ...db.settings, channels: {}, villageAcct: {}, acct: undefined, lineRcpt: undefined }, site: undefined,
+      ...base, settings: { ...db.settings, channels: {}, villageAcct: {}, parkAcct: {}, acct: undefined, lineRcpt: undefined }, site: undefined,
       guides: db.guides.map(g => ({ id: g.id, firstName: g.firstName, lastName: g.lastName, active: g.active, reserve: !!g.reserve, priority: g.priority })), users: [], unavail: [], audit: [], notifications: [], acct: null,
       bookings: db.bookings.filter(b => b.status !== 'cancelled').map(b => Object.fromEntries(K.filter(k => b[k] !== undefined).map(k => [k, b[k]]))),
     };
@@ -1223,6 +1223,15 @@ export const adminActions = {
     log(db, 'payout_undo', `ยกเลิกยืนยันโอนส่วนกลางหมู่บ้าน ${baht(L.reduce((a, b) => a + vilDue(b), 0))} (${L.length} กลุ่ม · เดิมยืนยันโดย ${L[0].vpay.paidByName})`);
     L.forEach(b => { delete b.vpay }); return { msg: 'ยกเลิกการยืนยันแล้ว' };
   },
+  /* ----- บัญชีอุทยาน (ปลายทางนำส่งเงินอุทยาน · 18 ธ.ค.) ----- */
+  parkAcctSave(db, p) {
+    need(db.$actor, 'payments');
+    const v = { bankName: str(p.bankName, 80), accountName: str(p.accountName, 120), accountNo: str(p.accountNo, 40) };
+    if (v.accountNo && !/^[0-9][0-9\- ]{5,29}$/.test(v.accountNo)) fail('เลขที่บัญชีต้องเป็นตัวเลข (ใส่ - หรือเว้นวรรคได้)');
+    if (v.accountNo && (!v.accountName || !v.bankName)) fail('กรุณากรอกชื่อธนาคารและชื่อบัญชีให้ครบ');
+    db.settings.parkAcct = v; log(db, 'settings', `แก้ไขบัญชีอุทยาน: ${[v.bankName, v.accountName, v.accountNo].filter(Boolean).join(' ') || '(ล้างข้อมูล)'}`);
+    return { msg: 'บันทึกบัญชีอุทยานแล้ว' };
+  },
   /* ----- ค่ารถรับส่ง: บัญชีผู้รับเงิน + ยืนยันจ่ายเป็นรอบ (เหมือนโอนส่วนกลางหมู่บ้าน) ----- */
   shuttleAcctSave(db, p) {
     need(db.$actor, 'payments');
@@ -1657,7 +1666,8 @@ ${SITE_URL}/#admin-today`;
     const meta = { n: L.length, from: L[0]?.date || '', to: L.at(-1)?.date || '', ta: S(b => noFee(b) ? 0 : +b.pax?.ta || 0), fa: S(b => noFee(b) ? 0 : +b.pax?.fa || 0), cars: S(b => noFee(b) ? 0 : +b.vehicles || 0), motos: S(b => noFee(b) ? 0 : +b.motos || 0),
       svc: r2(S(b => +b.split?.park || 0)), entry: r2(S(b => noFee(b) ? 0 : +b.entryTotal || 0)), veh: r2(S(b => noFee(b) ? 0 : +b.vehicleTotal || 0)), open: lump };
     const rg = meta.n ? (meta.from === meta.to ? ` (เดิน ${fmtDateS(meta.from)})` : ` (เดิน ${fmtDateS(meta.from)} – ${fmtDateS(meta.to)})`) : '';
-    const row = post(db, { type: 'ppay', date, ref, proof, note, desc: `นำส่งอุทยาน ${meta.n} กลุ่ม${rg}${lump ? ` + ยอดยกมา ${baht(lump)}` : ''}`, lines: { park: -tot, bank: -tot }, bids: L.map(b => b.id), meta });
+    const pa = db.settings.parkAcct || {};
+    const row = post(db, { type: 'ppay', date, ref, proof, note, party: pa.accountName || '', desc: `นำส่งอุทยาน ${meta.n} กลุ่ม${rg}${lump ? ` + ยอดยกมา ${baht(lump)}` : ''}`, lines: { park: -tot, bank: -tot }, bids: L.map(b => b.id), meta });
     L.forEach((b, i) => { b.ppay = { paid: true, no: row.no, amt: amts[i], date, at: row.at } });
     A.openPark = r2((A.openPark || 0) - lump);
     A.pr = [{ no: row.no, date, amt: tot, ref, proof, by: row.by, at: row.at, ...meta }, ...(A.pr || [])].slice(0, 300);
