@@ -1,6 +1,6 @@
 // Durable Object: ทุกคำสั่งถูกประมวลผลทีละคำสั่ง (ไม่มีการจองชนกัน) และบันทึกลง SQLite ของ Durable Object
 import { DurableObject } from 'cloudflare:workers';
-import { seedState, publicState, adminState, publicActions, adminActions, expirePending, sendReminders, lateStartAlerts, reserveTick, ledgerSync, migrateTaxSplit, migrateUrgResched, ALLDONE_ROLES, urgentTick, urgentFor, urgentDue, urgentInit, UserError, uid, nowISO, ROLES, PERM, easyslipVerify, slipRecheckApply } from './core.js';
+import { seedState, publicState, adminState, publicActions, adminActions, expirePending, sendReminders, lateStartAlerts, reserveTick, ledgerSync, migrateTaxSplit, migrateUrgResched, migrateShuttleVil, ALLDONE_ROLES, urgentTick, urgentFor, urgentDue, urgentInit, UserError, uid, nowISO, ROLES, PERM, easyslipVerify, slipRecheckApply } from './core.js';
 
 const COLLS = ['guides', 'users', 'bookings', 'unavail'];
 const COUNTERS = ['rotSeq', 'lastGuideId', 'seq', 'lastReminder'];
@@ -77,6 +77,12 @@ export class Engine extends DurableObject {
     if (!db.settings.taxSplitV1) { // แยกสำรองภาษีออกจากค่าอุทยาน (ครั้งเดียว) → ลงสมุดรายวันส่วนที่เปลี่ยน (ถ้าเปิดใช้)
       Object.assign(db, { $actor: { id: '-', name: 'ระบบ', role: 'system' }, $audit: [], $notify: [], $ledger: [], $ledgerUpd: [], $ledgerReset: false });
       migrateTaxSplit(db); if (db.acct?.on) try { ledgerSync(db) } catch (e) { console.error('ledgerSync taxSplit', e) }
+      this.persist(); db.$audit = []; db.$notify = []; db.$actor = null;
+    }
+    if (!db.settings.shVilV1) { // ส่วนกลางหมู่บ้านจากค่ารถรับส่ง ย้อนหลัง (ครั้งเดียว · 18 ธ.ค.)
+      Object.assign(db, { $actor: { id: '-', name: 'ระบบ', role: 'system' }, $audit: [], $notify: [], $ledger: [], $ledgerUpd: [], $ledgerReset: false });
+      try { migrateShuttleVil(db) } catch (e) { console.error('shVil', e); db.settings.shVilV1 = true }
+      if (db.acct?.on) try { ledgerSync(db) } catch (e) { console.error('ledgerSync shVil', e) }
       this.persist(); db.$audit = []; db.$notify = []; db.$actor = null;
     }
     if (!db.settings.urgReschedV1) { // แก้กรณีงานเร่งด่วนที่ลูกค้าเลื่อนวัน (ครั้งเดียว · 11 ธ.ค.)

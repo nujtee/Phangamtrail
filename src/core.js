@@ -70,7 +70,7 @@ export function seedState() {
     settings: {
       groupFee: 1100, entryRates: { ta: 30, tc: 30, fa: 30, fc: 30 }, maxGroup: 6, payDeadlineMin: 30,
       maxPeoplePerDay: 0, maxGroupsPerSlot: 1, slot1: true, maxGroupsPerGuideDay: 1, minLead: { v: 12, u: 'h' }, seasons: [], promos: [],
-      slotStart: '06:00', slotEnd: '12:00', slotStep: 15, slotV2: true, tripHours: 3, bookAheadDays: 60, rules: '', vehicleFee: 30, motoFee: 20, shuttleFee: 40, lineLinkBy: 'both', lineOa: '',
+      slotStart: '06:00', slotEnd: '12:00', slotStep: 15, slotV2: true, tripHours: 3, bookAheadDays: 60, rules: '', vehicleFee: 30, motoFee: 20, shuttleFee: 40, shuttleVil: 5, lineLinkBy: 'both', lineOa: '',
       split: { guide: 700, village: 100, park: 300 }, extraGuideFee: 700, villageAcct: { bankName: '', accountName: '', accountNo: '' },
       channels: {
         bank: { on: false, mode: 'manual', bankName: '', accountName: '', accountNo: '' },
@@ -180,7 +180,7 @@ function promoConvert(db, pr) {
       b.refund = { amt: T, ...(P ? { base: P } : {}), keep: 'fund', keepAmt: 0, reason: `วันโปรโมชั่น "${pr.name}" — เดินฟรี ไม่มีไกด์`, to: '', st: 'pending', at: now, by: db.$actor.id, byName: db.$actor.name, auto: true, chk };
       rf++; rfAmt += T; notifyCustomer(db, b, 'promo_refund');
     } else { // ยังไม่จ่าย → ยืนยันฟรีทันที
-      Object.assign(b, { groupFee: 0, entryTotal: 0, vehicleFee: 0, motoFee: 0, vehicleTotal: 0, shuttleFee: 0, shuttleTotal: 0, extraGuideFee: 0, extraGuideTotal: 0, total: 0, split: Object.fromEntries(Object.keys(b.split || {}).map(k => [k, 0])),
+      Object.assign(b, { groupFee: 0, entryTotal: 0, vehicleFee: 0, motoFee: 0, vehicleTotal: 0, shuttleFee: 0, shuttleTotal: 0, shuttleVilFee: 0, shuttleVil: 0, extraGuideFee: 0, extraGuideTotal: 0, total: 0, split: Object.fromEntries(Object.keys(b.split || {}).map(k => [k, 0])),
         status: 'paid', paidAmount: 0, payFee: 0, paidConfirmedBy: 'โปรโมชั่นเดินฟรี', paidConfirmedAt: now });
       notifyCustomer(db, b, 'promo_conv');
     }
@@ -763,10 +763,11 @@ export const publicActions = {
     if (vehicles + motos > people) fail(`จำนวนรถยนต์และรถจักรยานยนต์รวมกันต้องไม่เกินจำนวนผู้เดินป่า (${people} คน)`);
     const entryTotal = entryOf(pax, s.entryRates), created = nowISO();
     const shuttleFee = Math.max(0, +(s.shuttleFee ?? 40) || 0), shuttleTotal = people * shuttleFee; // ค่ารถรับส่ง ต่อคน (ทุกคนในการจอง)
+    const shuttleVilFee = shuttleFee ? Math.min(shuttleFee, Math.max(0, +(s.shuttleVil ?? 5) || 0)) : 0, shuttleVil = people * shuttleVilFee; // ส่วนกลางหมู่บ้านจากค่ารถรับส่ง (หักจากค่ารถ · 18 ธ.ค.)
     const b = {
       id: uid(), code: 'PG' + (++db.seq), qn: null, date: p.date, time: p.time, people, pax, entryRates: { ...s.entryRates },
       name, phone, email, rulesAccepted: !!(s.rules || '').trim(), line: String(p.line || '').trim().slice(0, 60), note: String(p.note || '').trim().slice(0, 500),
-      groupFee: +s.groupFee, entryTotal, vehicles, vehicleFee, motos, motoFee, vehicleTotal, shuttleFee, shuttleTotal, guidesNeeded: gn, extraGuideFee: gn > 1 ? xFee : 0, extraGuideTotal: xTotal,
+      groupFee: +s.groupFee, entryTotal, vehicles, vehicleFee, motos, motoFee, vehicleTotal, shuttleFee, shuttleTotal, shuttleVilFee, shuttleVil, guidesNeeded: gn, extraGuideFee: gn > 1 ? xFee : 0, extraGuideTotal: xTotal,
       total: +s.groupFee + xTotal + entryTotal + vehicleTotal + shuttleTotal, split: { ...s.split, ...(gn > 1 ? { guide2: xFee } : {}) },
       status: 'pending', slip: null, paidConfirmedBy: null, paidConfirmedAt: null, guideId: null, trip: 'unassigned', startedAt: null, endedAt: null,
       nonce: nonce || null, payout: { paid: false }, createdAt: created, expiresAt: new Date(Date.parse(created) + (+s.payDeadlineMin || 30) * 60e3).toISOString(),
@@ -774,7 +775,7 @@ export const publicActions = {
     };
     const pr = av.promo ? promoOn(db, p.date) : null;
     if (pr) Object.assign(b, { // โปรโมชั่นเดินฟรี: ฟรีทั้งหมด ยืนยันทันที ไม่จับคู่ไกด์ (ไม่มี qn → ไม่เข้าคิวไกด์ · ไม่ลงสมุดบัญชี)
-      promo: { id: pr.id, name: pr.name }, groupFee: 0, entryTotal: 0, vehicleFee: 0, motoFee: 0, vehicleTotal: 0, shuttleFee: 0, shuttleTotal: 0, guidesNeeded: 0, extraGuideFee: 0, extraGuideTotal: 0, total: 0,
+      promo: { id: pr.id, name: pr.name }, groupFee: 0, entryTotal: 0, vehicleFee: 0, motoFee: 0, vehicleTotal: 0, shuttleFee: 0, shuttleTotal: 0, shuttleVilFee: 0, shuttleVil: 0, guidesNeeded: 0, extraGuideFee: 0, extraGuideTotal: 0, total: 0,
       split: Object.fromEntries(Object.keys(s.split || {}).map(k => [k, 0])), status: 'paid', paidAmount: 0, payFee: 0, paidConfirmedBy: 'โปรโมชั่นเดินฟรี', paidConfirmedAt: created, trip: 'free', expiresAt: null,
     });
     db.bookings.push(b);
@@ -898,6 +899,19 @@ const parkOpen = b => b.status === 'paid' && isDone(b) && !!b.lk?.done && !b.ppa
 /* แก้กรณีที่ผ่านมา (11 ธ.ค. · ครั้งเดียว ธง urgReschedV1):
    ① งานที่จองแบบเร่งด่วนแล้วลูกค้าเลื่อนวันไป (ไม่เร่งด่วนแล้ว) แต่ยังผูกกับไกด์เร่งด่วนเดิม/ล็อกไว้ → ปลดแล้วจับคู่คิวไกด์ปกติใหม่
    ② จักพันธ์ถูกย้ายท้ายคิวเพราะบันทึกลูกค้าไม่มางานเร่งด่วน PG1173 → คืนลำดับเดิม ต่อจากพนาพร (ผู้ใช้เลือก) */
+/* ส่วนกลางหมู่บ้านจากค่ารถรับส่ง (18 ธ.ค. · ครั้งเดียว ธง shVilV1): ผู้ใช้เลือกใช้ย้อนหลังตั้งแต่เริ่มเก็บค่ารถรับส่ง
+   ทุกการจองที่มีค่ารถรับส่ง → คนละ ฿5 (ไม่เกินค่ารถ) ไปส่วนกลางหมู่บ้าน คนขับได้ส่วนที่เหลือ · ยกเว้นงานที่จ่ายค่ารถหรือโอนหมู่บ้านไปแล้ว (คงยอดเดิม) */
+export function migrateShuttleVil(db) {
+  const s = db.settings; if (s.shVilV1) return null; s.shVilV1 = true; if (s.shuttleVil == null) s.shuttleVil = 5;
+  const rate = Math.max(0, +s.shuttleVil || 0); let n = 0, ppl = 0, amt = 0; const skip = [];
+  for (const b of db.bookings) {
+    if (!(+b.shuttleFee > 0) || !(+b.shuttleTotal > 0) || b.shuttleVilFee != null) continue;
+    if (b.spay?.paid || b.vpay?.paid) { skip.push(b.code); continue }
+    const f = Math.min(+b.shuttleFee, rate); b.shuttleVilFee = f; b.shuttleVil = r2((+b.people || 0) * f); n++; ppl += +b.people || 0; amt += b.shuttleVil;
+  }
+  if (n || skip.length) log(db, 'settings', `ส่วนกลางหมู่บ้านจากค่ารถรับส่ง คนละ ${baht(rate)} (หักจากค่ารถ): ใช้กับการจองเดิม ${n} กลุ่ม ${ppl} คน = ${baht(r2(amt))}${skip.length ? ` · ไม่เปลี่ยน ${skip.length} กลุ่มที่จ่ายค่ารถ/โอนหมู่บ้านแล้ว (${skip.slice(0, 10).join(', ')}${skip.length > 10 ? ' …' : ''})` : ''}`);
+  return { n, ppl, amt: r2(amt), skip: skip.length };
+}
 export function migrateUrgResched(db) {
   const s = db.settings; if (s.urgReschedV1) return null; s.urgReschedV1 = true; const t = today(), out = [];
   const orig = b => { const r = (b.resched || [])[0]; if (r?.from) { const [d, tm] = r.from.split(' '); return { d, tm } } const o = (b.reopen || [])[0]; return o ? { d: o.date, tm: o.time } : null };
@@ -933,8 +947,9 @@ export function migrateTaxSplit(db) {
 }
 /* ค่ารถรับส่ง: ค้างจ่ายเมื่อจบงาน (รวมลูกค้าไม่มา/ยกเลิกแบบไม่คืนเงิน — จ่ายค่ารถตามปกติ) · ยกเลิกแล้วคืนเงิน = ไม่มีค่ารถรับส่ง */
 export const rfLeft = r => r ? r2((+r.amt || 0) - (+r.mv?.amt || 0)) : 0; // ยอดที่ต้องโอนคืนจริง (หักส่วนที่ย้ายไปการจองใหม่)
-export const shutDue = b => !b.refund && b.status === 'paid' && isDone(b) ? r2(+b.shuttleTotal || 0) : 0;
-const vilDue = b => b.refund ? (b.refund.keep === 'vil' ? r2(b.refund.keepAmt) : 0) : (b.status === 'paid' && isDone(b) ? +b.split?.village || 0 : 0); // ส่วนกลางหมู่บ้านที่ต้องโอน
+export const shVil = b => r2(Math.min(+b.shuttleVil || 0, +b.shuttleTotal || 0)); // ส่วนกลางหมู่บ้านจากค่ารถรับส่ง (โอนรวมกับส่วนกลางหมู่บ้าน)
+export const shutDue = b => !b.refund && b.status === 'paid' && isDone(b) ? r2((+b.shuttleTotal || 0) - shVil(b)) : 0; // ส่วนคนขับ = ค่ารถรับส่ง − ส่วนหมู่บ้าน
+const vilDue = b => b.refund ? (b.refund.keep === 'vil' ? r2(b.refund.keepAmt) : 0) : (b.status === 'paid' && isDone(b) ? r2((+b.split?.village || 0) + shVil(b)) : 0); // ส่วนกลางหมู่บ้านที่ต้องโอน
 function factsOf(b) {
   const F = {}, P0 = partSum(b);
   if (b.status === 'pending' && P0 && !b.refund) { F.pay = { bank: P0, dep: P0 }; return F } // ชำระบางส่วน: เงินเข้าแล้ว รอลูกค้าโอนเพิ่ม (ครบแล้วกลับรายการนี้ ลงยอดเต็มแทน)
@@ -955,7 +970,7 @@ function factsOf(b) {
   }
   if (!isDone(b)) return F;
   const g1 = b.guideId ? +b.split?.guide || 0 : 0, g2 = needG(b) > 1 && b.guide2Id ? +b.split?.guide2 || 0 : 0; // ตำแหน่งไกด์ที่ไม่มีคน → กองทุน
-  const V = +b.split?.village || 0, P = (+b.split?.park || 0) + (+b.entryTotal || 0) + (+b.vehicleTotal || 0), S = r2(+b.shuttleTotal || 0), TX = r2(+b.split?.tax || 0);
+  const V = r2((+b.split?.village || 0) + shVil(b)), P = (+b.split?.park || 0) + (+b.entryTotal || 0) + (+b.vehicleTotal || 0), S = r2((+b.shuttleTotal || 0) - shVil(b)), TX = r2(+b.split?.tax || 0);
   F.done = { dep: -T, gd: g1 + g2, vil: V, park: P, shut: S, tax: TX, fund: r2(T - g1 - g2 - V - P - S - TX) };
   if (b.payout?.paid && g1) F.g1 = { gd: -g1, bank: -g1 };
   if (b.payout2?.paid && g2) F.g2 = { gd: -g2, bank: -g2 };
@@ -1142,7 +1157,7 @@ export const adminActions = {
     if (sized) {
       const from = { people: b.people, ta: +op.ta || 0, fa: +op.fa || 0, vehicles: +b.vehicles || 0, motos: +b.motos || 0, total: oT };
       if (!pend && !b.paidAmount) b.paidAmount = oT; // ยอดที่ลูกค้าโอนจริง (ใช้เทียบสลิป) คงเดิม
-      Object.assign(b, { pax, people, entryTotal: ent, vehicles, motos, vehicleTotal: veh, ...(b.shuttleFee ? { shuttleTotal: shu } : {}), total: nT });
+      Object.assign(b, { pax, people, entryTotal: ent, vehicles, motos, vehicleTotal: veh, ...(b.shuttleFee ? { shuttleTotal: shu, ...(b.shuttleVilFee ? { shuttleVil: people * +b.shuttleVilFee } : {}) } : {}), total: nT });
       const how = pend || !diff ? '' : diff > 0 ? 'collect' : 'fund';
       if (how === 'collect') b.adjX = r2((+b.adjX || 0) + diff); else if (how === 'fund') b.adjK = r2((+b.adjK || 0) - diff);
       (b.adj ||= []).push({ at: nowISO(), by: db.$actor.name, from, to: { people, ta: pax.ta, fa: pax.fa, vehicles, motos, total: nT }, diff, how: how || undefined });
@@ -1515,11 +1530,13 @@ ${SITE_URL}/#admin-today`;
     if (!/^\d\d:\d\d$/.test(p.slotStart || '') || !/^\d\d:\d\d$/.test(p.slotEnd || '') || toMin(p.slotEnd) < toMin(p.slotStart)) fail('รอบเวลาไม่ถูกต้อง');
     if (+p.slotStep && (+p.slotStep < 5 || +p.slotStep > 240)) fail('ระยะห่างแต่ละรอบต้องอยู่ระหว่าง 5–240 นาที');
     const oShu = +(s.shuttleFee ?? 40), shuttleFee = p.shuttleFee != null && p.shuttleFee !== '' ? Math.min(10000, n('shuttleFee')) : oShu; // ค่ารถรับส่ง (บาท/คน) — มีผลกับการจองใหม่เท่านั้น
+    const shuttleVil = p.shuttleVil != null && p.shuttleVil !== '' ? n('shuttleVil') : +(s.shuttleVil ?? 5); // ส่วนกลางหมู่บ้านจากค่ารถรับส่ง (บาท/คน · หักจากค่ารถ)
+    if (shuttleVil > shuttleFee) fail(`ส่วนกลางหมู่บ้านจากค่ารถรับส่ง (${baht(shuttleVil)}) ต้องไม่เกินค่ารถรับส่ง (${baht(shuttleFee)} ต่อคน)`);
     Object.assign(s, {
       groupFee, split, maxGroup: Math.max(1, n('maxGroup')), slotStep: Math.min(240, Math.max(5, n('slotStep') || 15)), slotV2: true, tripHours: n('tripHours'), bookAheadDays: Math.max(1, n('bookAheadDays')),
       payDeadlineMin: Math.max(5, n('payDeadlineMin')), maxPeoplePerDay: n('maxPeoplePerDay'), maxGroupsPerSlot: n('maxGroupsPerSlot'), maxGroupsPerGuideDay: n('maxGroupsPerGuideDay'),
       rules: String(p.rules ?? s.rules ?? '').replace(/\r/g, '').slice(0, 5000), slotStart: p.slotStart, slotEnd: p.slotEnd, minLead: { v: n('minLead_v'), u: ['h', 'd', 'm'].includes(p.minLead_u) ? p.minLead_u : 'h' },
-      entryRates: Object.fromEntries(PAX.map(([k]) => [k, n('er_' + k)])), vehicleFee: n('vehicleFee'), motoFee: n('motoFee'), shuttleFee, extraGuideFee: p.extraGuideFee != null && p.extraGuideFee !== '' ? n('extraGuideFee') : +(s.extraGuideFee ?? 700),
+      entryRates: Object.fromEntries(PAX.map(([k]) => [k, n('er_' + k)])), vehicleFee: n('vehicleFee'), motoFee: n('motoFee'), shuttleFee, shuttleVil, extraGuideFee: p.extraGuideFee != null && p.extraGuideFee !== '' ? n('extraGuideFee') : +(s.extraGuideFee ?? 700),
       bigGroup: p.bigGroup != null && p.bigGroup !== '' ? String(p.bigGroup) === '1' : !!s.bigGroup, // รับกลุ่มเกิน maxGroup คน (ไกด์ 2 คน)
     });
     log(db, 'settings', `ปรับตั้งค่า: กลุ่ม ${baht(groupFee)}, ค่าเข้า ${PAX.map(([k]) => s.entryRates[k]).join('/')}, รอบ ${s.slotStart}–${s.slotEnd} ทุก ${s.slotStep} นาที, ไกด์ ${split.guide}/หมู่บ้าน ${split.village}/อุทยาน ${split.park}/สำรองภาษี ${split.tax}, สูงสุด ${s.maxGroup} คน, ชำระใน ${s.payDeadlineMin} นาที, จองล่วงหน้า ≥ ${s.minLead.v}${s.minLead.u} ≤ ${s.bookAheadDays} วัน, ค่ารถรับส่ง ${baht(shuttleFee)}/คน${shuttleFee !== oShu ? ` (เดิม ${baht(oShu)})` : ''}`);
@@ -1743,7 +1760,7 @@ ${SITE_URL}/#admin-today`;
   refundVoid(db, p) { // คืนเงินอัตโนมัติจากโปรโมชั่น แต่สลิปยังไม่ได้ตรวจ แล้วพบว่าไม่มีเงินเข้า → ไม่ต้องคืน (ยอดเป็น 0)
     need(db.$actor, 'refundApprove'); const b = byId(db, p.id), r = b.refund;
     if (!b.promo?.conv || !r?.chk || r.st !== 'pending') fail('ใช้ได้เฉพาะรายการคืนเงินจากโปรโมชั่นที่สลิปยังไม่ได้ตรวจ');
-    b.refund = null; Object.assign(b, { groupFee: 0, entryTotal: 0, vehicleFee: 0, motoFee: 0, vehicleTotal: 0, shuttleFee: 0, shuttleTotal: 0, extraGuideFee: 0, extraGuideTotal: 0, total: 0, paidAmount: 0, payFee: 0, paidConfirmedBy: 'โปรโมชั่นเดินฟรี', split: Object.fromEntries(Object.keys(b.split || {}).map(k => [k, 0])) });
+    b.refund = null; Object.assign(b, { groupFee: 0, entryTotal: 0, vehicleFee: 0, motoFee: 0, vehicleTotal: 0, shuttleFee: 0, shuttleTotal: 0, shuttleVilFee: 0, shuttleVil: 0, extraGuideFee: 0, extraGuideTotal: 0, total: 0, paidAmount: 0, payFee: 0, paidConfirmedBy: 'โปรโมชั่นเดินฟรี', split: Object.fromEntries(Object.keys(b.split || {}).map(k => [k, 0])) });
     b.promo.noMoney = true; log(db, 'refund', `ไม่มีเงินเข้าจริง ${b.code} — ยกเลิกรายการคืนเงิน ${baht(r.amt)} (การจองยังเป็นเดินฟรี)`);
     return { msg: 'ยกเลิกรายการคืนเงินแล้ว — การจองยังเป็นเดินฟรี' };
   },
