@@ -1188,7 +1188,7 @@ function pAccounting(){
    ${acc.preset==='custom'?`<input type="date" style="width:auto" value="${acc.from}" data-chg="accfrom"> – <input type="date" style="width:auto" value="${acc.to}" data-chg="accto">`:''}
    <span class="mut sm">นับเฉพาะการจองที่ชำระเงินแล้ว ตามวันเดินป่า · ✅ เดินแล้ว = จบงานแล้ว (รวมลูกค้าไม่มา/ยกเลิกหลังชำระ) · ⏳ ยังไม่เดิน = ชำระแล้ว รอวันเดิน/ยังไม่จบงาน</span></div></div>
   <div class="grid5" style="margin-bottom:16px">
-   <div class="stat"><div class="k">ส่วนของไกด์</div><div class="v">${baht(G)}</div><div class="s">จ่ายแล้ว ${baht(gPaid)} · ค้างจ่าย ${baht(G-gPaid)}${XG?` · รวมค่าไกด์เพิ่ม (ไกด์คนที่ 2) ${baht(XG)}`:''}</div></div>
+   <div class="stat"><div class="k">ส่วนของไกด์</div><div class="v">${baht(G)}</div><div class="s">จ่ายแล้ว ${baht(gPaid)} · ค้างจ่าย ${baht(G-gPaid)}${XG?` · รวมค่าไกด์เพิ่ม (ไกด์คนที่ 2) ${baht(XG)}`:''}</div>${duLine(du.g,'g')}</div>
    <div class="stat"><div class="k">ส่วนกลางหมู่บ้าน</div><div class="v">${baht(V)}</div><div class="s">${gN('v')} กลุ่ม × ${baht(DB.settings.split.village)}${pmT}</div>${duLine(du.v,'g')}</div>
    <div class="stat"><div class="k">ส่วนของอุทยาน</div><div class="v">${baht(P)}</div><div class="s">${gN('p')} กลุ่ม × ${baht(DB.settings.split.park)}${pmT}</div>${duLine(du.p,'g')}</div>
    <div class="stat"><div class="k">🧾 สำรองภาษี</div><div class="v">${baht(TX)}</div><div class="s">${gN('tx')} กลุ่ม × ${baht(+DB.settings.split.tax||0)}${pmT}</div>${duLine(du.tx,'g')}</div>
@@ -2398,7 +2398,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:5px 6px;border-bottom:1p
 .ft{margin-top:14px;color:#9ca3af;font-size:10px}.bar{margin:0 0 12px}.bar button{font:inherit;padding:6px 14px;border-radius:8px;border:0;background:#1f5c40;color:#fff;cursor:pointer}@media print{.bar{display:none}}@media screen{body{padding:18px;max-width:1200px;margin:auto}}</style></head><body>
 <div class="bar"><button onclick="print()">🖨 พิมพ์ / บันทึกเป็น PDF</button></div>
 <h1>รายงานบัญชีรายรับ — ผาแง่ม Trail</h1><div class="sub">ช่วง: ${label.text} · นับเฉพาะการจองที่ชำระแล้ว ตามวันเดินป่า · ${L.length} กลุ่ม ${sum(b=>b.people)} คน</div>
-<div class="cards"><div class="c"><div class="k">ส่วนของไกด์</div><div class="v">${baht(G)}</div><div class="s">จ่ายแล้ว ${baht(gPaid)} · ค้าง ${baht(G-gPaid)}</div></div>
+<div class="cards"><div class="c"><div class="k">ส่วนของไกด์</div><div class="v">${baht(G)}</div><div class="s">จ่ายแล้ว ${baht(gPaid)} · ค้าง ${baht(G-gPaid)}</div>${ps(du.g)}</div>
 <div class="c"><div class="k">ส่วนกลางหมู่บ้าน</div><div class="v">${baht(V)}</div>${ps(du.v)}</div><div class="c"><div class="k">ส่วนของอุทยาน</div><div class="v">${baht(P)}</div>${ps(du.p)}</div><div class="c"><div class="k">สำรองภาษี</div><div class="v">${baht(TX)}</div>${ps(du.tx)}</div>
 <div class="c"><div class="k">ค่าเข้าพื้นที่อุทยาน + ค่ารถ</div><div class="v">${baht(E+VH)}</div><div class="s">ค่าเข้า ${baht(E)} · ค่ารถ ${baht(VH)}</div>${ps(ev)}</div><div class="c"><div class="k">ค่ารถรับส่ง</div><div class="v">${baht(SH)}</div>${ps(du.sh)}</div><div class="c"><div class="k">รวมทั้งหมด</div><div class="v">${baht(G+V+P+TX+E+VH+SH)}</div>${ps(du.tot)}</div></div>
 <table><thead><tr><th>วันที่</th><th>รหัส</th><th>ไกด์</th><th class="n">คน</th><th class="n">ไกด์</th><th class="n">ส่วนกลางหมู่บ้าน</th><th class="n">อุทยาน</th><th class="n">สำรองภาษี</th><th class="n">ค่าเข้าอุทยาน</th><th class="n">ค่ารถ</th><th class="n">รถรับส่ง</th><th class="n">รวม</th></tr></thead><tbody>${tr}</tbody>
