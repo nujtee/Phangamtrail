@@ -197,7 +197,9 @@ body.mob .savebar{bottom:calc(76px + env(safe-area-inset-bottom))}
 .stat{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px}
 .grid5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}@media(max-width:760px){.grid5{grid-template-columns:1fr 1fr}.grid5>:last-child{grid-column:1/-1}}
 .stat.click{cursor:pointer;transition:border-color .15s,box-shadow .15s}.stat.click:hover{border-color:var(--g2);box-shadow:0 2px 10px rgba(31,95,63,.08)}
-.stat .k{font-size:13px;color:var(--mut)}.stat .v{font-size:24px;font-weight:700;margin-top:2px}.stat .s.dsp,.dsp{margin-top:4px;font-size:12px;color:var(--mut,#6b7280)}.dsp .nw,.dsp b{white-space:nowrap}.dsp b{color:var(--ink,#1f2937);font-weight:600}
+.stat .k{font-size:13px;color:var(--mut)}.stat .v{font-size:24px;font-weight:700;margin-top:2px}.stat .s.dsp,.dsp{margin-top:4px;font-size:12px;color:var(--mut,#6b7280)}.dsp .nw,.dsp b{white-space:nowrap}
+.mapbox{position:relative;border-radius:12px;overflow:hidden;aspect-ratio:16/9;background:#e8efe9;border:1px solid #dfe7e1}.mapbox iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+@media (max-width:640px){.mapbox{aspect-ratio:4/3}}.dsp b{color:var(--ink,#1f2937);font-weight:600}
 .stat .s{font-size:12.5px;color:var(--mut)}
 .tabs{display:flex;gap:4px;background:#eef1ec;border-radius:10px;padding:3px;width:fit-content}
 .tabs button{font:inherit;border:none;background:transparent;padding:5px 12px;border-radius:8px;cursor:pointer;font-size:13.5px}
@@ -540,6 +542,17 @@ async function curInit(){const c=curGet();if(!c)return;if(Date.now()-(+c.at||0)>
   render()}
 let viewBookingId=null;
 function siteImg(src,alt=''){return `<img src="${src}" alt="${esc(alt)}" loading="lazy">`}
+/* แผนที่จุดจอดรถเดินผาแง่มหลวง (22 ธ.ค.) — ตั้งที่หลังบ้าน จัดการเนื้อหาเว็บไซต์ → หน้าหลัก */
+const mapEmbed=(m,z=16)=>`https://maps.google.com/maps?q=${m.lat},${m.lng}&z=${z}&hl=th&output=embed`;
+function parkMapCard(m,edit){if(!m||!Number.isFinite(+m.lat))return '';const ll=`${m.lat},${m.lng}`;
+  return `<div class="card parkmap"><div class="hd"><h2>📍 ${esc(m.name||'จุดจอดรถเดินผาแง่มหลวง')}</h2></div>
+   ${m.note?`<p class="prose" style="margin:-4px 0 12px">${esc(m.note)}</p>`:''}
+   <div class="mapbox"><iframe src="${mapEmbed(m)}" title="แผนที่ ${esc(m.name||'จุดจอดรถ')}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div>
+   <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">
+    <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${ll}" target="_blank" rel="noopener" style="text-decoration:none">🧭 นำทางด้วย Google Maps</a>
+    <a class="btn ghost" href="https://maps.apple.com/?daddr=${ll}&q=${encodeURIComponent(m.name||'จุดจอดรถ')}" target="_blank" rel="noopener" style="text-decoration:none">Apple Maps</a>
+    <button type="button" class="btn ghost" data-act="copy" data-v="${m.lat}, ${m.lng}">📋 คัดลอกพิกัด</button>
+   </div>${edit?`<p class="sm mut" style="margin:8px 0 0">พิกัด ${m.lat}, ${m.lng}</p>`:''}</div>`}
 function renderHome(){const S=PUB.site,s=PUB.settings,h=S.home,imgs=S.gallery.imgs.slice(-6).reverse();
   return `<div class="homehero" style="background-image:linear-gradient(rgba(20,50,32,.35),rgba(20,50,32,.55)),url('${h.hero||ph('ผาแง่ม',150,1600,700)}')">
     <h1>${esc(h.title)}</h1><p>${esc(h.subtitle)}</p><a class="btn" href="#book" style="background:#f0b54d;color:#3b2a06;font-size:16px;padding:12px 20px;text-decoration:none">จองขึ้นผาแง่ม →</a></div>
@@ -548,6 +561,7 @@ function renderHome(){const S=PUB.site,s=PUB.settings,h=S.home,imgs=S.gallery.im
    <div class="stat"><div class="k">รอบออกเดินทาง</div><div class="v">${s.slotStart}–${s.slotEnd}</div><div class="s">ทุกวัน${(s.seasons||[]).some(x=>x.active)?' (ยกเว้นช่วงปิดฤดูกาล)':''}</div></div>
    <div class="stat"><div class="k">ไกด์ชุมชน</div><div class="v">${PUB.guideCount} คน</div><div class="s">พาเดินทุกกลุ่ม</div></div></div>
   <div class="card"><p class="prose" style="margin:0">${esc(h.intro)}</p></div>
+  ${parkMapCard(h.park)}
   <div class="card"><div class="hd"><h2>ภาพบรรยากาศ</h2><a href="#gallery">ดูทั้งหมด →</a></div><div class="gal">${imgs.map(g=>`<figure data-act="lb" data-src="${g.id}">${siteImg(g.src,g.caption)}</figure>`).join('')}</div></div>
   ${S.stays.length?`<div class="card"><div class="hd"><h2>บ้านพัก</h2><a href="#stay">ดูทั้งหมด →</a></div><div class="gal">${S.stays.map(x=>`<a href="#stay" data-stay="${x.id}" style="text-decoration:none;color:inherit"><figure style="cursor:pointer">${siteImg(x.imgs[0]||ph(x.name,40),x.name)}<figcaption>${esc(x.name)}</figcaption></figure></a>`).join('')}</div></div>`:''}`}
 let galCat='all';
@@ -2028,7 +2042,14 @@ function pContent(){const S=DB.site;const tabs=[['home','หน้าหลั�
     <div class="field"><label>คำโปรย</label><input name="subtitle" value="${esc(h.subtitle)}"></div>
     <div class="field"><label>ข้อความแนะนำ</label><textarea name="intro" rows="4">${esc(h.intro)}</textarea></div>
     <div class="field"><label>ภาพหน้าปก</label><input type="file" accept="image/*" data-up="hero"><div id="up_hero" style="margin-top:6px">${h.hero?`<img src="${h.hero}" style="max-width:260px;border-radius:8px">`:'<span class="sm mut">ใช้ภาพตัวอย่าง</span>'}</div></div>
-    <button class="btn" type="submit">บันทึกหน้าหลัก</button> <a href="#home" class="btn ghost" style="text-decoration:none">ดูหน้าเว็บ</a></form>`}
+    <button class="btn" type="submit">บันทึกหน้าหลัก</button> <a href="#home" class="btn ghost" style="text-decoration:none">ดูหน้าเว็บ</a></form>
+    <form class="card" data-form="cpark"><h3 style="margin-top:0">📍 แผนที่จุดจอดรถ (แสดงใต้ข้อความแนะนำในหน้าหลัก)</h3>
+     <div class="field"><label>ชื่อจุด</label><input name="name" value="${esc(h.park?.name||'จุดจอดรถเดินผาแง่มหลวง')}"></div>
+     <div class="field"><label>ลิงก์ Google Maps หรือพิกัด</label><input name="loc" value="${esc(h.park?.src||'')}" placeholder="เช่น https://maps.app.goo.gl/… หรือ 18.6612, 98.5203" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div class="sm mut" style="margin-top:4px">วิธีที่แม่นที่สุด: ในแอป Google Maps กดค้างที่จุดจอดรถจนมีหมุดแดง → แตะตัวเลขพิกัดเพื่อคัดลอก → วางที่นี่ · หรือกด “แชร์” แล้วคัดลอกลิงก์ · เว้นว่างแล้วบันทึก = ซ่อนแผนที่</div></div>
+     <div class="field"><label>คำอธิบาย / วิธีเดินทาง (ไม่บังคับ)</label><textarea name="note" rows="3" placeholder="เช่น จอดรถที่ลานจอดหน้าศูนย์วิจัยเกษตรหลวงขุนวาง แล้วนั่งรถรับส่งขึ้นจุดเริ่มเดิน">${esc(h.park?.note||'')}</textarea></div>
+     <button class="btn" type="submit">บันทึกแผนที่</button></form>
+    ${h.park?`<div class="sm mut" style="margin:-4px 0 6px">ตัวอย่างที่ลูกค้าจะเห็น:</div>${parkMapCard(h.park,1)}`:''}`}
   if(cTab==='gallery'){const G=S.gallery;if(!G.cats.some(c=>c.id===cGalCat))cGalCat=G.cats[0]?.id||'';const L=G.imgs.filter(g=>g.cat===cGalCat);
     body=`<div class="card"><div class="hd"><h3>หมวดหมู่</h3><button class="btn sm" data-act="gcatadd">+ เพิ่มหมวดหมู่</button></div>
      <div class="tabs" style="flex-wrap:wrap">${G.cats.map(c=>`<button data-act="gcatsel" data-k="${c.id}" class="${cGalCat===c.id?'on':''}">${esc(c.name)} (${G.imgs.filter(g=>g.cat===c.id).length})</button>`).join('')}</div></div>
@@ -2555,6 +2576,7 @@ document.addEventListener('submit',async e=>{
   if(kind==='decline'){const reason=[fd.preset,(fd.reason||'').trim()].filter(Boolean).join(' — ');if(!reason)return toast('กรุณาระบุเหตุผล');
     if(await call('decline',{id:f.dataset.id,reason,wholeDay:!!fd.wholeDay}))closeModal();return}
   if(kind==='unavail'){if(await call('unavail',{guideId:fd.guideId,date:fd.date,reason:fd.reason}))closeModal();return}
+  if(kind==='cpark'){await call('parkMapSave',{name:fd.name,loc:fd.loc,note:fd.note});return}
   if(kind==='chome'){const p={title:fd.title,subtitle:fd.subtitle,intro:fd.intro};if(draftOne)p.hero=draftOne;if(await call('homeSave',p))draftOne=null;return}
   if(kind==='cabout'){call('aboutSave',{title:fd.title,body:fd.body});return}
   if(kind==='gcat'){const r=await call('gcatSave',{id:f.dataset.id||'',name:fd.name});if(r){if(r.id&&!f.dataset.id){cGalCat=r.id;render()}closeModal()}return}

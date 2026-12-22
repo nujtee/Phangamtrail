@@ -901,6 +901,27 @@ const parkOpen = b => b.status === 'paid' && isDone(b) && !!b.lk?.done && !b.ppa
    ② จักพันธ์ถูกย้ายท้ายคิวเพราะบันทึกลูกค้าไม่มางานเร่งด่วน PG1173 → คืนลำดับเดิม ต่อจากพนาพร (ผู้ใช้เลือก) */
 /* ส่วนกลางหมู่บ้านจากค่ารถรับส่ง (18 ธ.ค. · ครั้งเดียว ธง shVilV1): ผู้ใช้เลือกใช้ย้อนหลังตั้งแต่เริ่มเก็บค่ารถรับส่ง
    ทุกการจองที่มีค่ารถรับส่ง → คนละ ฿5 (ไม่เกินค่ารถ) ไปส่วนกลางหมู่บ้าน คนขับได้ส่วนที่เหลือ · ยกเว้นงานที่จ่ายค่ารถหรือโอนหมู่บ้านไปแล้ว (คงยอดเดิม) */
+/* พิกัดจากลิงก์ Google Maps / ข้อความพิกัด (ทศนิยม หรือ องศา-ลิปดา-ฟิลิปดา) */
+export function parseLatLng(s) {
+  let t = String(s || ''); try { t = decodeURIComponent(t.replace(/\+/g, ' ')) } catch { }
+  const ok = (a, b) => { const lat = +a, lng = +b; return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat || lng) ? { lat: +lat.toFixed(6), lng: +lng.toFixed(6) } : null };
+  const N = '(-?\\d{1,3}(?:\\.\\d+)?)';
+  const dms = t.match(/(\d{1,2})°\s*(\d{1,2})['′]\s*([\d.]+)["″]?\s*([NS])[\s,]+(\d{1,3})°\s*(\d{1,2})['′]\s*([\d.]+)["″]?\s*([EW])/i);
+  if (dms) { const d = (a, b, c, h) => (+a + b / 60 + c / 3600) * (/[SW]/i.test(h) ? -1 : 1); const r = ok(d(dms[1], dms[2], dms[3], dms[4]), d(dms[5], dms[6], dms[7], dms[8])); if (r) return r }
+  for (const re of [new RegExp(`!3d${N}!4d${N}`), new RegExp(`[?&](?:q|query|ll|destination|daddr|center|sll)=(?:loc:)?\\s*${N}\\s*,\\s*${N}`), new RegExp(`/(?:search|place|dir)/(?:[^/]*?/)?${N},\\s*${N}`), new RegExp(`@${N},${N}`), new RegExp(`^\\s*\\(?\\s*${N}\\s*[,\\s]\\s*${N}\\s*\\)?\\s*$`)]) {
+    const m = t.match(re); if (m) { const r = ok(m[1], m[2]); if (r) return r }
+  }
+  return null;
+}
+async function resolveMapLink(url) { // ลิงก์สั้น maps.app.goo.gl → ตามการเปลี่ยนทางไปหาลิงก์เต็มที่มีพิกัด
+  let u = url;
+  for (let i = 0; i < 5; i++) {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 6000); let r;
+    try { r = await fetch(u, { redirect: 'manual', signal: ac.signal, headers: { 'user-agent': 'Mozilla/5.0' } }) } catch { return u === url ? null : u } finally { clearTimeout(tm) }
+    const loc = r.headers.get('location'); if (!loc) return u; u = new URL(loc, u).href; if (parseLatLng(u)) return u;
+  }
+  return u;
+}
 export function migrateShuttleVil(db) {
   const s = db.settings; if (s.shVilV1) return null; s.shVilV1 = true; if (s.shuttleVil == null) s.shuttleVil = 5;
   const rate = Math.max(0, +s.shuttleVil || 0); let n = 0, ppl = 0, amt = 0; const skip = [];
@@ -1599,6 +1620,17 @@ ${SITE_URL}/#admin-today`;
   },
   logoSave(db, p) { need(db.$actor, 'content'); const u = str(p.logo, 300); if (u && !/^\/img\//.test(u)) fail('ไฟล์โลโก้ไม่ถูกต้อง'); db.site.logo = u; log(db, 'content', u ? 'อัปโหลด/เปลี่ยนโลโก้' : 'ลบโลโก้'); return { msg: u ? 'บันทึกโลโก้แล้ว' : 'ลบโลโก้แล้ว' } },
   homeSave(db, p) { need(db.$actor, 'content'); const h = db.site.home; Object.assign(h, { title: str(p.title, 120) || 'ผาแง่ม', subtitle: str(p.subtitle, 300), intro: String(p.intro || '').slice(0, 3000) }); if (p.hero !== undefined) h.hero = str(p.hero, 300); log(db, 'content', 'แก้ไขหน้าหลัก'); return { msg: 'บันทึกหน้าหลักแล้ว' } },
+  /* แผนที่จุดจอดรถเดินผาแง่มหลวง (22 ธ.ค.): วางลิงก์ Google Maps หรือพิกัด → หน้าหลักแสดงแผนที่ + ปุ่มนำทาง */
+  async parkMapSave(db, p) {
+    need(db.$actor, 'content'); const h = db.site.home, loc = str(p.loc, 2000);
+    if (!loc) { if (h.park) { delete h.park; log(db, 'content', 'ลบแผนที่จุดจอดรถจากหน้าหลัก') } return { msg: 'ลบแผนที่ออกจากหน้าหลักแล้ว' } }
+    let ll = parseLatLng(loc);
+    if (!ll && /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|g\.co\/kgs|maps\.google\.|www\.google\.[a-z.]+\/maps)/i.test(loc)) { const u = await resolveMapLink(loc); if (u) ll = parseLatLng(u) }
+    if (!ll) fail('อ่านพิกัดจากลิงก์นี้ไม่ได้ — ใน Google Maps กดค้างที่จุดจอดรถจนมีหมุด แล้วแตะตัวเลขพิกัดด้านบนเพื่อคัดลอก (เช่น 18.6612, 98.5203) แล้ววางในช่องนี้');
+    h.park = { name: str(p.name, 120) || 'จุดจอดรถเดินผาแง่มหลวง', note: String(p.note || '').replace(/\r/g, '').slice(0, 1000), lat: ll.lat, lng: ll.lng, src: loc.slice(0, 500), at: nowISO() };
+    log(db, 'content', `ตั้งแผนที่ "${h.park.name}" ที่พิกัด ${ll.lat}, ${ll.lng}`);
+    return { msg: `บันทึกแผนที่แล้ว (พิกัด ${ll.lat}, ${ll.lng})`, lat: ll.lat, lng: ll.lng };
+  },
   aboutSave(db, p) { need(db.$actor, 'content'); Object.assign(db.site.about, { title: str(p.title, 120) || 'เกี่ยวกับเรา', body: String(p.body || '').slice(0, 10000) }); log(db, 'content', 'แก้ไขเนื้อหาเกี่ยวกับเรา'); return { msg: 'บันทึกแล้ว' } },
   gcatSave(db, p) { need(db.$actor, 'content'); const name = str(p.name, 80); if (!name) fail('กรุณาใส่ชื่อหมวดหมู่'); const G = db.site.gallery; let id = p.id; if (id) (G.cats.find(c => c.id === id) || fail('ไม่พบหมวด')).name = name; else { id = 'c' + uid(); G.cats.push({ id, name }) } log(db, 'content', `หมวดรูป "${name}"`); return { id } },
   gcatDel(db, p) { need(db.$actor, 'content'); const G = db.site.gallery, c = G.cats.find(x => x.id === p.id) || fail('ไม่พบหมวด'), n = G.imgs.filter(g => g.cat === c.id).length; G.cats = G.cats.filter(x => x !== c); G.imgs = G.imgs.filter(g => g.cat !== c.id); log(db, 'content', `ลบหมวดรูป "${c.name}" (${n} รูป)`); return {} },
