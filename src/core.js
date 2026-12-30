@@ -148,7 +148,7 @@ function moveToLast(db, gid) {
 /* ===== ฤดูกาล / จองล่วงหน้า ===== */
 function earliestBooking(db) {
   const l = db.settings.minLead || { v: 0, u: 'h' }, v = +l.v || 0, d = new Date();
-  if (l.u === 'm') d.setUTCMonth(d.getUTCMonth() + v); else d.setTime(d.getTime() + v * (l.u === 'd' ? 86400e3 : 3600e3));
+  if (l.u === 'm') d.setUTCMonth(d.getUTCMonth() + v); else d.setTime(d.getTime() + v * (l.u === 'd' ? 86400e3 : l.u === 'min' ? 60e3 : 3600e3)); // min = นาที (30 ธ.ค.) · m = เดือน
   return d;
 }
 const slotOpen = (db, date, time) => atBKK(date, time) >= earliestBooking(db);
@@ -1556,7 +1556,7 @@ ${SITE_URL}/#admin-today`;
     Object.assign(s, {
       groupFee, split, maxGroup: Math.max(1, n('maxGroup')), slotStep: Math.min(240, Math.max(5, n('slotStep') || 15)), slotV2: true, tripHours: n('tripHours'), bookAheadDays: Math.max(1, n('bookAheadDays')),
       payDeadlineMin: Math.max(5, n('payDeadlineMin')), maxPeoplePerDay: n('maxPeoplePerDay'), maxGroupsPerSlot: n('maxGroupsPerSlot'), maxGroupsPerGuideDay: n('maxGroupsPerGuideDay'),
-      rules: String(p.rules ?? s.rules ?? '').replace(/\r/g, '').slice(0, 5000), slotStart: p.slotStart, slotEnd: p.slotEnd, minLead: { v: n('minLead_v'), u: ['h', 'd', 'm'].includes(p.minLead_u) ? p.minLead_u : 'h' },
+      rules: String(p.rules ?? s.rules ?? '').replace(/\r/g, '').slice(0, 5000), slotStart: p.slotStart, slotEnd: p.slotEnd, minLead: { v: n('minLead_v'), u: ['min', 'h', 'd', 'm'].includes(p.minLead_u) ? p.minLead_u : 'h' },
       entryRates: Object.fromEntries(PAX.map(([k]) => [k, n('er_' + k)])), vehicleFee: n('vehicleFee'), motoFee: n('motoFee'), shuttleFee, shuttleVil, extraGuideFee: p.extraGuideFee != null && p.extraGuideFee !== '' ? n('extraGuideFee') : +(s.extraGuideFee ?? 700),
       bigGroup: p.bigGroup != null && p.bigGroup !== '' ? String(p.bigGroup) === '1' : !!s.bigGroup, // รับกลุ่มเกิน maxGroup คน (ไกด์ 2 คน)
     });

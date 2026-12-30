@@ -619,10 +619,10 @@ function renderBook(){
 }
 /* ===== จองล่วงหน้า & ฤดูกาล ===== */
 const MONTHS=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
-const LEADU={h:'ชั่วโมง',d:'วัน',m:'เดือน'};
+const LEADU={min:'นาที',h:'ชั่วโมง',d:'วัน',m:'เดือน'}; // min = นาที (30 ธ.ค.)
 const leadText=()=>{const l=PUB.settings.minLead||{v:0,u:'h'};return +l.v?`${l.v} ${LEADU[l.u]}`:''};
 function earliestBooking(){const l=PUB.settings.minLead||{v:0,u:'h'},d=new Date(),v=+l.v||0;
-  if(l.u==='m')d.setMonth(d.getMonth()+v);else d.setTime(d.getTime()+v*(l.u==='d'?86400e3:3600e3));return d}
+  if(l.u==='m')d.setMonth(d.getMonth()+v);else d.setTime(d.getTime()+v*(l.u==='d'?86400e3:l.u==='min'?60e3:3600e3));return d}
 const slotOpen=(date,time)=>new Date(`${date}T${time}:00`)>=earliestBooking();
 function seasonCovers(x,date){if(x.kind==='date')return date>=x.from&&date<=x.to;
   const m=+date.slice(5,7),f=+x.from,t=+x.to;return f<=t?(m>=f&&m<=t):(m>=f||m<=t)}
@@ -1921,7 +1921,7 @@ function pSettings(){setTimeout(updSplit,0);const s=DB.settings,sp=s.split,sumSp
    <div class="g" style="--c:2"><div class="field"><label for="st_minLead_v">ต้องจองล่วงหน้าอย่างน้อย</label><div class="inp"><input id="st_minLead_v" name="minLead_v" type="number" inputmode="numeric" min="0" value="${esc(s.minLead?.v??0)}"><select name="minLead_u" aria-label="หน่วย">${Object.entries(LEADU).map(([k,l])=>`<option value="${k}" ${s.minLead?.u===k?'selected':''}>${l}</option>`).join('')}</select></div>
      <div class="hint">0 = จองได้จนถึงเวลาออกเดินทาง</div></div>
     ${F('bookAheadDays','จองล่วงหน้าได้สูงสุด',s.bookAheadDays,'วัน')}</div>
-   <div class="note">💡 เช่น 12 ชั่วโมง = รอบ 06:00 พรุ่งนี้ต้องจองก่อน 18:00 วันนี้ · ตอนนี้ลูกค้าจองได้เร็วสุด <b>${fmtDT(earliestBooking().toISOString())}</b></div></div>
+   <div class="note">💡 เช่น 12 ชั่วโมง = รอบ 06:00 พรุ่งนี้ต้องจองก่อน 18:00 วันนี้ · 30 นาที = รอบ 08:00 ต้องจองก่อน 07:30 · ตอนนี้ลูกค้าจองได้เร็วสุด <b>${fmtDT(earliestBooking().toISOString())}</b></div></div>
   <div class="card">${H('👥','ความจุ','0 = ไม่จำกัด · แต่ละรอบรับได้ไม่เกินจำนวนไกด์ที่ว่างเสมอ')}
    <div class="g" style="--c:3">${F('maxPeoplePerDay','จำนวนคนสูงสุดต่อวัน',s.maxPeoplePerDay,'คน')}${F('maxGroupsPerSlot','จำนวนกลุ่มสูงสุดต่อรอบ',s.maxGroupsPerSlot,'กลุ่ม')}${F('maxGroupsPerGuideDay','กลุ่มสูงสุดต่อไกด์ต่อวัน',s.maxGroupsPerGuideDay,'กลุ่ม')}</div><p class="sm mut" style="margin:6px 0 0">จำนวนกลุ่มสูงสุดต่อรอบ: <b>1</b> = รอบละ 1 กลุ่ม (มีคนจองแล้ว รอบนั้นขึ้นกรอบแดง "เต็ม") · <b>0</b> = ไม่จำกัด (รับได้ตามจำนวนไกด์ที่ว่าง) · ไม่ใช้กับวันเดินขึ้นฟรี (จำกัดเฉพาะจำนวนคนต่อวัน)</p></div>
   <div class="card">${H('📜','กฎระเบียบการเดินป่า','แสดงในหน้าจอง ลูกค้าต้องติ๊กยอมรับก่อนจอง · เว้นว่าง = ไม่แสดง')}
