@@ -1429,7 +1429,16 @@ function pJournal(){const A=DB.acct||{};if(!A.on)return notOn('สมุดร�
   ${fl?`<div class="grid4" style="margin-bottom:16px"><div class="stat"><div class="k">จำนวนรายการ</div><div class="v">${rows.length}${D.total>rows.length?'+':''}</div><div class="s">${r[0]?vRange({from:r[0],to:r[1]}):'ทั้งหมด'}</div></div><div class="stat"><div class="k">เงินเข้าบัญชี</div><div class="v" style="color:#1d6b3a">${bt(fl.i)}</div></div><div class="stat"><div class="k">เงินออกจากบัญชี</div><div class="v" style="color:#a3362a">${bt(fl.o)}</div></div><div class="stat"><div class="k">ยอดธนาคารตามระบบตอนนี้</div><div class="v">${bt(A.bal?.bank)}</div></div></div>`:''}
   <div class="card">${rows?ltable(rows,'ไม่มีรายการในช่วงนี้'):'<div class="empty">กำลังโหลด…</div>'}</div>`}
 
-let pk={from:'',to:'',open:true};
+let pk={from:'',to:'',open:true,slip:'',slipBusy:false,slipErr:''};
+/* สลิปการโอนให้อุทยาน (31 ธ.ค.): แนบได้ที่หน้าก่อนกดบันทึกนำส่ง → ติดไปกับหน้าต่างบันทึก */
+const pkSlipBox=()=>pk.slipBusy?'<span class="sm">⏳ กำลังอัปโหลดสลิป…</span>'
+  :pk.slip?`<span class="row" style="gap:8px;align-items:center"><a href="${esc(pk.slip)}" target="_blank" rel="noopener"><img src="${esc(pk.slip)}" alt="สลิปการโอน" style="height:56px;border-radius:8px;border:1px solid var(--line);vertical-align:middle"></a><span class="sm">✅ แนบสลิปแล้ว</span><label class="btn ghost sm" style="margin:0">เปลี่ยน<input type="file" accept="image/*" data-pkslip style="display:none"></label><button class="btn ghost sm" data-act="pkslipdel">ลบ</button></span>`
+  :`<label class="btn ghost" style="margin:0">📎 แนบสลิปการโอน<input type="file" accept="image/*" data-pkslip style="display:none"></label>${pk.slipErr?`<span class="sm" style="color:var(--red)">❌ ${esc(pk.slipErr)}</span>`:''}`;
+document.addEventListener('change',async e=>{const el=e.target;if(el.dataset?.pkslip===undefined)return;const f=el.files[0];if(!f)return;
+  pk.slipBusy=true;pk.slipErr='';render();
+  try{const d=await shrinkTo(f,1600,.8),blob=d&&await (await fetch(d)).blob(),r=blob?await api('/api/admin/acct-photo',{method:'POST',body:blob,headers:{'content-type':'image/jpeg'}}):{error:'อ่านรูปไม่ได้'};
+    if(r.ok)pk.slip=r.url;else pk.slipErr=(r.error||'อัปโหลดไม่สำเร็จ')+' — เลือกรูปใหม่อีกครั้ง'}
+  catch(_){pk.slipErr='อัปโหลดไม่สำเร็จ — เลือกรูปใหม่อีกครั้ง'}finally{pk.slipBusy=false;render()}});
 function parkDays(L){const by={};L.forEach(b=>{const d=by[b.date]=by[b.date]||{date:b.date,n:0,ta:0,fa:0,cars:0,motos:0,svc:0,entry:0,veh:0,tot:0},nf=b.phold==='fund';
   d.n++;d.svc+=+b.split?.park||0;if(!nf){d.ta+=+b.pax?.ta||0;d.fa+=+b.pax?.fa||0;d.cars+=+b.vehicles||0;d.motos+=+b.motos||0;d.entry+=+b.entryTotal||0;d.veh+=+b.vehicleTotal||0}d.tot=r2c(d.svc+d.entry+d.veh)});
   return Object.values(by).sort((a,b)=>a.date.localeCompare(b.date))}
@@ -1492,7 +1501,7 @@ function pPark(){const A=DB.acct||{};if(!A.on)return notOn('นำส่งอ�
     ${A.openPark>0?`<label class="sm" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" style="width:auto" data-act="pkopen" ${pk.open?'checked':''}> รวมยอดยกมา ${bt(A.openPark)}</label>`:''}</div>
    <div class="tbl-wrap">${pkTable(D,S,lump,0,pre)}</div>
    <p class="sm mut">นับเฉพาะงานที่จบแล้วหลังเปิดใช้สมุดบัญชี · ส่วนอุทยานจากค่าบริการ ${bt(DB.settings.split?.park)} ต่อกลุ่ม + ค่าเข้าอุทยาน + ค่ารถ</p>
-   ${can('acctPost')?`<div class="mact" style="justify-content:flex-start"><button class="btn" data-act="pkpay"${tot>0?'':' disabled'}>บันทึกนำส่งอุทยาน ${tot>0?bt(tot):''}</button></div>`:''}</div>
+   ${can('acctPost')?`<div class="mact" style="justify-content:flex-start;flex-wrap:wrap;align-items:center"><button class="btn" data-act="pkpay"${tot>0?'':' disabled'}>บันทึกนำส่งอุทยาน ${tot>0?bt(tot):''}</button>${pkSlipBox()}</div>`:''}</div>
   ${pkRecon(A)}
   <div class="card"><h3>❓ รอถามอุทยาน — ลูกค้าไม่มา / ยกเลิกหลังชำระ ${wait.length?`<span class="badge b-warn">${wait.length}</span>`:''}</h3>
    <p class="sm mut" style="margin-top:-4px">ค่าเข้าและค่ารถของคนที่ไม่ได้เข้าอุทยานพักไว้ก่อน (ส่วนอุทยานจากค่าบริการยังนำส่งตามปกติ) ถามอุทยานแล้วเลือกว่าต้องนำส่งหรือไม่</p>
@@ -1514,7 +1523,7 @@ function pExpense(){const A=DB.acct||{};if(!A.on)return notOn('รายจ่�
    ${Object.keys(by).length?`<div class="card"><h3>รายจ่ายแยกหมวด</h3><div class="queue">${Object.entries(by).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="qitem"><b>${esc(c)}</b> <span class="badge b-gray">${bt(v)}</span></div>`).join('')}</div></div>`:''}
    <div class="card">${ltable(rows,'ยังไม่มีรายการในเดือนนี้')}</div>`:'<div class="card empty">กำลังโหลด…</div>'}`}
 
-const proofField=()=>`<div class="field"><label>หลักฐาน (รูปใบเสร็จ / สลิป)</label><input type="file" accept="image/*" data-acctup><input type="hidden" name="proof" value=""><div class="sm mut" id="acctupst">ถ่ายรูปหรือเลือกรูปจากเครื่อง (ไม่บังคับ)</div></div>`;
+const proofField=(v,lab)=>`<div class="field"><label>${lab||'หลักฐาน (รูปใบเสร็จ / สลิป)'}</label><input type="file" accept="image/*" data-acctup><input type="hidden" name="proof" value="${esc(v||'')}"><div class="sm mut" id="acctupst">${v?`<img src="${esc(v)}" style="max-width:140px;border-radius:8px;border:1px solid var(--line);vertical-align:middle"> ✅ แนบแล้ว — เลือกรูปใหม่เพื่อเปลี่ยน`:'ถ่ายรูปหรือเลือกรูปจากเครื่อง (ไม่บังคับ)'}</div></div>`;
 const defBankLabel=()=>{const c=DB.settings.channels?.bank||{};return [c.bankName,c.accountName].filter(Boolean).join(' · ')};
 function acctSetForm(){const S=acS(),A=DB.acct||{};return `<h3>⚙️ ตั้งค่าบัญชี</h3><form data-form="fset">
   <div class="grid2"><div class="field"><label>วันเริ่มใช้สมุดบัญชี</label><input type="date" name="start" value="${S.start}"${A.on?' disabled':''}>${A.on?`<div class="sm mut">เปิดใช้แล้วเมื่อ ${fmtDate(A.start)}</div>`:''}</div>
@@ -1590,8 +1599,9 @@ const ACCT_ACT={
     ${DB.settings.parkAcct?.accountNo?`<p class="sm" style="margin:-4px 0 10px">โอนเข้า 🌲 ${parkAcctLine(DB.settings.parkAcct,1)}</p>`:''}
     <form data-form="pkpay" data-total="${tot}" data-open="${lump?1:0}"><div class="grid2"><div class="field"><label>วันที่นำส่ง *</label><input type="date" name="date" value="${today()}" min="${DB.acct.start}" max="${today()}" required></div>
     <div class="field"><label>เลขที่ใบเสร็จของอุทยาน</label><input name="ref" placeholder="เช่น เล่ม 12 เลขที่ 345"></div></div>
-    <div class="field"><label>หมายเหตุ</label><input name="note"></div>${proofField()}
+    <div class="field"><label>หมายเหตุ</label><input name="note"></div>${proofField(pk.slip,'สลิปการโอน / รูปใบเสร็จอุทยาน')}
     <div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ยกเลิก</button><button class="btn" type="submit">บันทึกนำส่ง ${bt(tot)}</button></div></form>`)},
+  pkslipdel:()=>{pk.slip='';pk.slipErr='';render()},
   phold:async el=>{const b=byId(el.dataset.id),to=el.dataset.to;if(!await confirmBox(to==='park'?'อุทยานเก็บค่าเข้า — นำส่งตามปกติ?':'อุทยานไม่เก็บค่าเข้า — ย้ายเข้ากองทุน?',`${esc(b.code)} · ค่าเข้า + ค่ารถ <b>${bt(holdAmtC(b))}</b><br><span class="sm mut">${to==='park'?'ยอดนี้จะรวมในการนำส่งรอบถัดไป':'ยอดนี้ไม่ต้องนำส่ง และเข้ากระเป๋า 💼 กองทุนดำเนินงาน'}</span>`,'ยืนยัน'))return;call('parkHold',{id:b.id,to})},
   pholdundo:async el=>{const b=byId(el.dataset.id);if(!await confirmBox('ยกเลิกการตัดสินใจ?',`${esc(b.code)} จะกลับไปสถานะ “รอถามอุทยาน”`,'ยืนยัน'))return;call('parkHoldUndo',{id:b.id})},
   exadd:el=>openModal(entryForm(el.dataset.k)),
@@ -2651,7 +2661,7 @@ document.addEventListener('submit',async e=>{
   if(kind==='freset'){if(await call('acctReset',{confirm:fd.confirm}))closeModal();return}
   if(kind==='fentry'){const amt=+String(fd.amt||'').replace(/,/g,'');if(!(amt>0))return toast('กรุณากรอกจำนวนเงินให้ถูกต้อง');
     if(await call('acctEntry',{kind:f.dataset.k,date:fd.date,amt,cat:fd.cat,party:fd.party,from:fd.from,note:fd.note,proof:fd.proof}))closeModal();return}
-  if(kind==='pkpay'){if(await call('parkPay',{from:pk.from,to:pk.to,open:f.dataset.open==='1',total:+f.dataset.total,date:fd.date,ref:fd.ref,proof:fd.proof,note:fd.note}))closeModal();return}
+  if(kind==='pkpay'){if(await call('parkPay',{from:pk.from,to:pk.to,open:f.dataset.open==='1',total:+f.dataset.total,date:fd.date,ref:fd.ref,proof:fd.proof,note:fd.note})){pk.slip='';pk.slipErr='';closeModal()}return}
   if(kind==='rcadd'){const ev=Object.fromEntries(STAFF_EV.map(([k])=>[k,!!f.querySelector(`[name=ev_${k}]`)?.checked]));const r=await call('rcptAdd',{name:fd.name,...ev});if(r)rcptLinkModal(r);return}
   if(kind==='reset'){const r=await call('resetData',{parts:Object.keys(RST.parts).filter(k=>RST.parts[k]),confirm:fd.confirm});if(r){closeModal();RST.bk=false;LG={};render()}return}
   if(kind==='rfa'){const amt=String(fd.amt||'').replace(/,/g,'').trim();if(!(+amt>0))return toast('กรุณากรอกยอดคืน');if(await call('refundApprove',{id:f.dataset.id,amt,keep:fd.keep,to:fd.to,reason:fd.reason}))closeModal();return}
