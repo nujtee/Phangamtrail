@@ -23,7 +23,7 @@ export const ROLES = {
   superadmin: { label: 'ผู้ดูแลระบบสูงสุด', pages: ['dashboard', 'calendar', 'content', 'bookings', 'guides', 'fin', 'accounting', 'outacc', 'journal', 'payouts', 'park', 'refund', 'expense', 'close', 'payments', 'village', 'notifications', 'users', 'settings', 'backup', 'audit'] },
   admin: { label: 'ผู้ดูแลระบบ', pages: ['dashboard', 'calendar', 'content', 'bookings', 'guides', 'fin', 'accounting', 'outacc', 'journal', 'payouts', 'park', 'refund', 'expense', 'close', 'payments', 'village', 'notifications', 'settings', 'backup', 'audit'] },
   finance: { label: 'เจ้าหน้าที่บัญชี/การเงิน', pages: ['dashboard', 'calendar', 'bookings', 'fin', 'accounting', 'outacc', 'journal', 'payouts', 'park', 'refund', 'expense', 'close', 'payments', 'village', 'backup', 'audit'] },
-  guidemgr: { label: 'ผู้จัดการไกด์', pages: ['dashboard', 'calendar', 'bookings', 'guides', 'payouts', 'notifications', 'audit'] }, // 4 ธ.ค. เพิ่มหน้าเบิกจ่ายไกด์
+  guidemgr: { label: 'ผู้จัดการไกด์', pages: ['dashboard', 'calendar', 'bookings', 'guides', 'payouts', 'park', 'notifications', 'audit'] }, // 31 ธ.ค. เพิ่มหน้านำส่งอุทยาน (ดูอย่างเดียว) // 4 ธ.ค. เพิ่มหน้าเบิกจ่ายไกด์
   staff: { label: 'เจ้าหน้าที่ประสานงาน', pages: ['dashboard', 'calendar', 'content', 'bookings', 'guides', 'notifications'] },
   guide: { label: 'ไกด์', pages: ['mytrips'] },
   checker: { label: 'เจ้าหน้าที่ตรวจก่อนเริ่มเดิน', pages: ['calendar'] }, // 1 ธ.ค. ผู้ใช้ขอ: เห็นเฉพาะหน้าปฏิทิน + กด "ผ่านการตรวจ"
@@ -44,6 +44,7 @@ export const PERM = {
   payments: ['superadmin', 'admin', 'finance'],
   content: ['superadmin', 'admin', 'staff'],
   acctView: ['superadmin', 'admin', 'finance'], // ดูภาพรวม/สมุดรายวัน/รายงาน
+  parkView: ['superadmin', 'admin', 'finance', 'guidemgr'], // ดูหน้านำส่งอุทยาน (ผู้จัดการไกด์ดูอย่างเดียว · 31 ธ.ค.)
   acctPost: ['superadmin', 'admin', 'finance'], // นำส่งอุทยาน · บันทึกรายจ่าย/รายรับอื่น
   acctSetup: ['superadmin', 'finance'], // เปิดใช้สมุดบัญชี (ยอดยกมา) · ตั้งค่าบัญชี
   acctRev: ['superadmin'], // กลับรายการ · ล้างสมุดบัญชี · เปิดงวดกลับ
@@ -718,7 +719,8 @@ export function adminState(db, actor) {
   return {
     ...base, guides: db.guides, users: db.users.map(safeUser), unavail: db.unavail, bookings: db.bookings,
     audit: db.audit, notifications: db.notifications, standby: standbyMap(db, addDays(today(), -14), addDays(today(), 120)), dayq: (C => Object.fromEntries([0, 1].map(k => addDays(today(), k)).map(d => [d, C[d] || dayQueue(db, d)])))(sbChain(db, addDays(today(), 1))), // คิวเร่งด่วนวันนี้/พรุ่งนี้ // คิวรอช่วยเหลือฉุกเฉิน {วันที่: [guideId,…]}
-    acct: can(actor, 'acctView') ? { ...(db.acct || { on: false }), preview: db.acct?.on ? null : openPreview(db) } : null, // สมุดบัญชี: ยอดกระเป๋า (รายการดึงแยกที่ /api/admin/ledger)
+    acct: can(actor, 'acctView') ? { ...(db.acct || { on: false }), preview: db.acct?.on ? null : openPreview(db) }
+      : can(actor, 'parkView') && db.acct?.on ? { on: true, view: 'park', start: db.acct.start, openPark: db.acct.openPark || 0, pr: db.acct.pr || [], bal: { park: db.acct.bal?.park || 0 } } : null, // ผู้จัดการไกด์: เฉพาะข้อมูลหน้านำส่งอุทยาน // สมุดบัญชี: ยอดกระเป๋า (รายการดึงแยกที่ /api/admin/ledger)
   };
 }
 
