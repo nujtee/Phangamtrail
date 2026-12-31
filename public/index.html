@@ -1434,18 +1434,24 @@ function parkDays(L){const by={};L.forEach(b=>{const d=by[b.date]=by[b.date]||{d
   d.n++;d.svc+=+b.split?.park||0;if(!nf){d.ta+=+b.pax?.ta||0;d.fa+=+b.pax?.fa||0;d.cars+=+b.vehicles||0;d.motos+=+b.motos||0;d.entry+=+b.entryTotal||0;d.veh+=+b.vehicleTotal||0}d.tot=r2c(d.svc+d.entry+d.veh)});
   return Object.values(by).sort((a,b)=>a.date.localeCompare(b.date))}
 const pkSum=D=>['n','ta','fa','cars','motos','svc','entry','veh','tot'].reduce((o,k)=>(o[k]=r2c(D.reduce((s,d)=>s+d[k],0)),o),{});
+/* ยอดยกมาแยกรายละเอียด (31 ธ.ค.): งานที่จบก่อนเปิดสมุด (ppay.opening) นับกลุ่ม/คน/รถ/ส่วนอุทยาน/ค่าเข้า/ค่ารถตามระบบ — ใช้ได้เมื่อยอดยกมายังไม่เคยถูกนำส่ง */
+function pkPre(){const A=DB.acct||{},sent=r2c((A.pr||[]).filter(r=>!r.rev).reduce((s,r)=>s+(+r.open||0),0)),L=DB.bookings.filter(b=>b.status==='paid'&&b.ppay?.opening),D=parkDays(L);
+  return sent>0||!D.length?null:{D,S:pkSum(D),typed:r2c(+A.openPark||0)}}
+const pkAdd=(a,b)=>b?Object.fromEntries(Object.keys(a).map(k=>[k,r2c(a[k]+(b[k]||0))])):a;
 function pkSel(){const A=DB.acct||{},L=DB.bookings.filter(b=>parkOpenC(b)&&!parkWaitC(b)&&(!pk.from||b.date>=pk.from)&&(!pk.to||b.date<=pk.to)),D=parkDays(L),lump=pk.open?r2c(A.openPark||0):0;
-  return {L,D,S:pkSum(D),lump,tot:r2c(pkSum(D).tot+lump)}}
-const pkTable=(D,S,lump,print)=>{const c=print?'n':'num';return `<table><thead><tr><th>วันที่เดินป่า</th><th class="${c}">กลุ่ม</th><th class="${c}">คนไทย</th><th class="${c}">ต่างชาติ</th><th class="${c}">รถยนต์</th><th class="${c}">จยย.</th><th class="${c}">ส่วนอุทยาน</th><th class="${c}">ค่าเข้า</th><th class="${c}">ค่ารถ</th><th class="${c}">รวม</th></tr></thead><tbody>
+  return {L,D,S:pkSum(D),lump,tot:r2c(pkSum(D).tot+lump),pre:lump?pkPre():null}}
+const pkTable=(D,S,lump,print,pre)=>{const c=print?'n':'num',F=pkAdd(S,pre?.S),P=pre?.S,df=pre?r2c(P.tot-lump):0,ev=pre?r2c(P.entry+P.veh):0;return `<table><thead><tr><th>วันที่เดินป่า</th><th class="${c}">กลุ่ม</th><th class="${c}">คนไทย</th><th class="${c}">ต่างชาติ</th><th class="${c}">รถยนต์</th><th class="${c}">จยย.</th><th class="${c}">ส่วนอุทยาน</th><th class="${c}">ค่าเข้า</th><th class="${c}">ค่ารถ</th><th class="${c}">รวม</th></tr></thead><tbody>
   ${D.map(d=>`<tr><td>${print?fmtDate(d.date):fmtDateS(d.date)}</td><td class="${c}">${d.n}</td><td class="${c}">${d.ta}</td><td class="${c}">${d.fa}</td><td class="${c}">${d.cars}</td><td class="${c}">${d.motos}</td><td class="${c}">${bt(d.svc)}</td><td class="${c}">${bt(d.entry)}</td><td class="${c}">${bt(d.veh)}</td><td class="${c}"><b>${bt(d.tot)}</b></td></tr>`).join('')}
-  ${lump?`<tr><td colspan="9">ยอดยกมา (ค่าอุทยานที่เก็บไว้ก่อนเปิดใช้สมุดบัญชี)</td><td class="${c}"><b>${bt(lump)}</b></td></tr>`:''}
+  ${lump?(P?`<tr style="background:#f6f8f5"><td>ยอดยกมา<div class="sm mut">งานที่จบก่อนเปิดใช้สมุดบัญชี · เดิน ${vRange({from:pre.D[0].date,to:pre.D.at(-1).date})}</div></td><td class="${c}">${P.n}</td><td class="${c}">${P.ta}</td><td class="${c}">${P.fa}</td><td class="${c}">${P.cars}</td><td class="${c}">${P.motos}</td><td class="${c}">${bt(P.svc)}</td><td class="${c}">${bt(P.entry)}</td><td class="${c}">${bt(P.veh)}</td><td class="${c}"><b>${bt(lump)}</b>${Math.abs(df)>=.01?`<div class="sm" style="color:var(--warn)">ระบบคิด ${bt(P.tot)}</div>`:''}</td></tr>`
+    :`<tr><td colspan="9">ยอดยกมา (ค่าอุทยานที่เก็บไว้ก่อนเปิดใช้สมุดบัญชี)</td><td class="${c}"><b>${bt(lump)}</b></td></tr>`):''}
   ${D.length||lump?'':`<tr><td colspan="10" class="empty">ไม่มียอดค้างนำส่งในช่วงนี้</td></tr>`}</tbody>
-  <tfoot><tr><td>รวม</td><td class="${c}">${S.n}</td><td class="${c}">${S.ta}</td><td class="${c}">${S.fa}</td><td class="${c}">${S.cars}</td><td class="${c}">${S.motos}</td><td class="${c}">${bt(S.svc)}</td><td class="${c}">${bt(S.entry)}</td><td class="${c}">${bt(S.veh)}</td><td class="${c}">${bt(S.tot+lump)}</td></tr></tfoot></table>`};
-function parkCover(D,S,lump,info){const g=+DB.settings.split?.park||0;
+  <tfoot><tr><td>รวม</td><td class="${c}">${F.n}</td><td class="${c}">${F.ta}</td><td class="${c}">${F.fa}</td><td class="${c}">${F.cars}</td><td class="${c}">${F.motos}</td><td class="${c}">${bt(F.svc)}</td><td class="${c}">${bt(F.entry)}</td><td class="${c}">${bt(F.veh)}</td><td class="${c}">${bt(S.tot+lump)}</td></tr></tfoot></table>
+  ${Math.abs(df)>=.01?`<p class="sm" style="color:var(--warn);margin:6px 0 0">⚠️ ยอดยกมาที่กรอกตอนเปิดสมุด ${bt(lump)} ${df>0?'น้อยกว่า':'มากกว่า'}ที่ระบบคิดจากงาน ${P.n} กลุ่ม (${bt(P.tot)}) อยู่ ${bt(Math.abs(df))}${df>0&&Math.abs(df-ev)<.01?` — เท่ากับค่าเข้า ${bt(P.entry)} + ค่ารถ ${bt(P.veh)} พอดี (ตอนเปิดสมุดกรอกเฉพาะส่วนอุทยาน ${bt(P.svc)})`:''} · ยอดนำส่งรวมใช้ตามที่กรอก</p>`:''}`};
+function parkCover(D,S,lump,info,pre){const g=+DB.settings.split?.park||0,T=pkAdd(S,pre?.S),dd=[...(pre?.D||[]),...D];
   printDoc('ใบปะหน้านำส่งเงินอุทยาน ผาแง่ม',`<h1>ใบปะหน้าการนำส่งเงินให้อุทยานแห่งชาติ — ผาแง่ม Trail</h1><div class="sub">${info.no?`เลขที่รายการ ${esc(info.no)} · `:''}${info.date?`วันที่นำส่ง ${fmtDate(info.date)}`:'ร่าง (ยังไม่ได้บันทึกนำส่ง)'}${info.ref?` · ใบเสร็จอุทยานเลขที่ ${esc(info.ref)}`:''}</div>
-  <div class="info"><div>ช่วงวันเดินป่า: <b>${D.length?vRange({from:D[0].date,to:D[D.length-1].date}):'-'}</b></div><div>จำนวน: <b>${S.n} กลุ่ม · คนไทย ${S.ta} · ต่างชาติ ${S.fa} คน · รถยนต์ ${S.cars} · จยย. ${S.motos} คัน</b></div>
-  <div>ส่วนอุทยานจากค่าบริการ: <b>${bt(S.svc)}</b> (${S.n} กลุ่ม × ${bt(g)})</div><div>ค่าเข้าอุทยาน ${bt(S.entry)} · ค่ารถ ${bt(S.veh)}</div>${DB.settings.parkAcct?.accountNo?`<div style="grid-column:1/-1">บัญชีอุทยาน: <b>${parkAcctLine(DB.settings.parkAcct)}</b></div>`:''}<div style="grid-column:1/-1;font-size:15px">ยอดนำส่งรวม: <b>${bt(S.tot+lump)}</b></div></div>
-  ${pkTable(D,S,lump,true)}<div class="sig" style="--c:2"><div>ผู้นำส่ง<br><br>(${esc(info.by||me()?.name||'')})</div><div>ผู้รับเงิน (เจ้าหน้าที่อุทยาน)<br><br>(.............................................)</div></div>`)}
+  <div class="info"><div>ช่วงวันเดินป่า: <b>${dd.length?vRange({from:dd[0].date,to:dd[dd.length-1].date}):'-'}</b></div><div>จำนวน: <b>${T.n} กลุ่ม · คนไทย ${T.ta} · ต่างชาติ ${T.fa} คน · รถยนต์ ${T.cars} · จยย. ${T.motos} คัน</b></div>
+  <div>ส่วนอุทยานจากค่าบริการ: <b>${bt(T.svc)}</b> (${T.n} กลุ่ม × ${bt(g)})</div><div>ค่าเข้าอุทยาน ${bt(T.entry)} · ค่ารถ ${bt(T.veh)}</div>${DB.settings.parkAcct?.accountNo?`<div style="grid-column:1/-1">บัญชีอุทยาน: <b>${parkAcctLine(DB.settings.parkAcct)}</b></div>`:''}<div style="grid-column:1/-1;font-size:15px">ยอดนำส่งรวม: <b>${bt(S.tot+lump)}</b></div></div>
+  ${pkTable(D,S,lump,true,pre)}<div class="sig" style="--c:2"><div>ผู้นำส่ง<br><br>(${esc(info.by||me()?.name||'')})</div><div>ผู้รับเงิน (เจ้าหน้าที่อุทยาน)<br><br>(.............................................)</div></div>`)}
 /* ที่มาของยอดค้างนำส่งอุทยาน (31 ธ.ค.): ยอดยกมาที่กรอก + งานที่จบหลังเปิดสมุด − นำส่งแล้ว = ค้างนำส่ง · แยกตามเดือนเทียบกับบัญชีรายรับ */
 function pkRecon(A){
   const PR=(A.pr||[]).filter(r=>!r.rev),L=r2c(PR.reduce((s,r)=>s+(+r.open||0),0)),O=r2c((+A.openPark||0)+L);
@@ -1475,7 +1481,7 @@ function pkRecon(A){
     ${ms.length>1?`<tr style="border-top:2px solid var(--line)"><td><b>รวม</b></td>${K.map(k=>cel(tot[k],k)).join('')}</tr>`:''}</table></div>
    <p class="sm mut">ตามบัญชีรายรับ = ส่วนของอุทยาน + ค่าเข้าพื้นที่อุทยาน + ค่ารถ ของการจองที่ชำระแล้ว (ตรงกับการ์ดในหน้าบัญชีรายรับ) · อยู่ในยอดยกมา = งานที่จบก่อนเปิดสมุด ระบบไม่นับทีละกลุ่ม ใช้ยอดที่กรอกตอนเปิดแทน · ค้างนำส่งตอนนี้ = ช่องค้างนำส่ง ${bt(tot.ow)} + ยอดยกมาที่ยังไม่ส่ง ${bt(A.openPark||0)}</p></div>`}
 function pPark(){const A=DB.acct||{};if(!A.on)return notOn('นำส่งอุทยาน');
-  const {D,S,lump,tot}=pkSel(),po=DB.bookings.filter(parkOpenC).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),wait=po.filter(parkWaitC),dec=po.filter(b=>b.phold&&holdAmtC(b)>0),PR=A.pr||[];
+  const {D,S,lump,tot,pre}=pkSel(),po=DB.bookings.filter(parkOpenC).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),wait=po.filter(parkWaitC),dec=po.filter(b=>b.phold&&holdAmtC(b)>0),PR=A.pr||[];
   const hrow=b=>`<tr><td>${fmtDateS(b.date)} ${b.time}<div class="sm mut">${esc(b.code)}</div></td><td>${trB(b)}</td><td class="num">${b.people} คน${vehText(b)?`<div class="sm mut">${vehText(b)}</div>`:''}</td><td class="num"><b>${bt(holdAmtC(b))}</b><div class="sm mut">ค่าเข้า ${bt(b.entryTotal)} · ค่ารถ ${bt(b.vehicleTotal||0)}</div></td>
    <td>${b.phold?`${badge(b.phold==='park'?['นำส่งตามปกติ','b-blue']:['ไม่ต้องนำส่ง → กองทุน','b-gray'])}<div class="sm mut">โดย ${esc(b.pholdBy||'')}</div>${can('acctRev')?`<button class="btn ghost sm" data-act="pholdundo" data-id="${b.id}">ยกเลิก</button>`:''}`
      :can('acctPost')?`<div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm" data-act="phold" data-id="${b.id}" data-to="park">อุทยานเก็บ → นำส่ง</button><button class="btn ghost sm" data-act="phold" data-id="${b.id}" data-to="fund">อุทยานไม่เก็บ → กองทุน</button></div>`:badge(['รอถามอุทยาน','b-warn'])}</td></tr>`;
@@ -1484,7 +1490,7 @@ function pPark(){const A=DB.acct||{};if(!A.on)return notOn('นำส่งอ�
    <p class="sm" style="margin:-4px 0 10px">🌲 บัญชีอุทยาน: ${DB.settings.parkAcct?.accountNo?parkAcctLine(DB.settings.parkAcct,1):`<span class="mut">ยังไม่ได้ตั้งค่า</span>`}${can('payments')?` · <a href="#admin-village">${DB.settings.parkAcct?.accountNo?'แก้ไข':'ตั้งค่าบัญชีอุทยาน'}</a>`:''}</p>
    <div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:10px"><span class="sm">วันที่เดินป่า</span><input type="date" style="width:auto" value="${pk.from}" data-chg="pkfrom"> – <input type="date" style="width:auto" value="${pk.to}" data-chg="pkto">${pk.from||pk.to?'<button class="btn ghost sm" data-act="pkclr">ทั้งหมด</button>':''}
     ${A.openPark>0?`<label class="sm" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" style="width:auto" data-act="pkopen" ${pk.open?'checked':''}> รวมยอดยกมา ${bt(A.openPark)}</label>`:''}</div>
-   <div class="tbl-wrap">${pkTable(D,S,lump)}</div>
+   <div class="tbl-wrap">${pkTable(D,S,lump,0,pre)}</div>
    <p class="sm mut">นับเฉพาะงานที่จบแล้วหลังเปิดใช้สมุดบัญชี · ส่วนอุทยานจากค่าบริการ ${bt(DB.settings.split?.park)} ต่อกลุ่ม + ค่าเข้าอุทยาน + ค่ารถ</p>
    ${can('acctPost')?`<div class="mact" style="justify-content:flex-start"><button class="btn" data-act="pkpay"${tot>0?'':' disabled'}>บันทึกนำส่งอุทยาน ${tot>0?bt(tot):''}</button></div>`:''}</div>
   ${pkRecon(A)}
@@ -1573,7 +1579,7 @@ const ACCT_ACT={
     <div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ยกเลิก</button><button class="btn red" type="submit">กลับรายการ</button></div></form>`)},
   pkclr:()=>{pk.from='';pk.to='';render()},
   pkopen:el=>{pk.open=el.checked;render()},
-  pkcover:()=>{const {D,S,lump}=pkSel();parkCover(D,S,lump,{})},
+  pkcover:()=>{const {D,S,lump,pre}=pkSel();parkCover(D,S,lump,{},pre)},
   pkcov:el=>{const r=(DB.acct?.pr||[]).find(x=>x.no===el.dataset.no);if(!r)return;const L=DB.bookings.filter(b=>b.ppay?.no===r.no),D=parkDays(L);parkCover(D,pkSum(D),+r.open||0,r)},
   pkpay:()=>{const {S,lump,tot}=pkSel();if(!(tot>0))return toast('ไม่มียอดค้างนำส่งในช่วงนี้');
     openModal(`<h3>🌲 บันทึกนำส่งเงินให้อุทยาน</h3><div class="price" style="text-align:left;margin:0 0 10px"><b style="font-size:20px">${bt(tot)}</b><div class="sm">${S.n} กลุ่ม${S.n?` · ส่วนอุทยาน ${bt(S.svc)} · ค่าเข้า ${bt(S.entry)} · ค่ารถ ${bt(S.veh)}`:''}${lump?` · ยอดยกมา ${bt(lump)}`:''}</div></div>
