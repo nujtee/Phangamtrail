@@ -209,6 +209,7 @@ body.mob .savebar{bottom:calc(76px + env(safe-area-inset-bottom))}
 .cal .dh{font-size:12px;color:var(--mut);text-align:center;padding:4px 0;font-weight:600}
 .cal .dc{min-height:78px;border:1px solid var(--line);border-radius:9px;padding:5px 6px;background:#fff;cursor:pointer;font:inherit;text-align:left;display:flex;flex-direction:column;gap:2px}
 .cal .dc.out{background:#f6f7f5;color:#b3bab4;cursor:default}
+.cal .dc.adj{background:#f8f9f7}.cal .dc.adj .dn{color:#97a199}.cal .dc.adj .g{opacity:.8}.cal .dc .mo{font-weight:500;font-size:11px}
 .cal .dc.today{border:2px solid var(--g2)}
 .cal .dc.sel{outline:3px solid #f0b54d;outline-offset:-1px}
 .cal .dc .dn{font-weight:600;font-size:13px}
@@ -2006,11 +2007,13 @@ function pCalendar(){
   const L=DB.bookings.filter(b=>b.status!=='cancelled'),byDay={};L.forEach(b=>{(byDay[b.date]=byDay[b.date]||[]).push(b)});
   const [y,m]=calM.split('-').map(Number),first=new Date(y,m-1,1),lead=(first.getDay()+6)%7,days=new Date(y,m,0).getDate(),t=today();
   const maxG=Math.max(1,...Object.values(byDay).map(a=>a.length));
-  const cells=[];for(let i=0;i<lead;i++)cells.push('<div class="dc out"></div>');
-  for(let d=1;d<=days;d++){const ds=`${y}-${pad(m)}-${pad(d)}`,a=byDay[ds]||[],ppl=a.reduce((x,b)=>x+b.people,0),pend=a.filter(b=>b.status==='pending').length;
-    const lv=a.length?0.18+0.62*a.length/maxG:0;
-    cells.push(`<button class="dc ${ds===t?'today':''} ${ds===calSel?'sel':''}" data-act="calday" data-d="${ds}"><span class="dn">${d}</span>${a.length?`<span class="g" style="background:rgba(47,125,82,${lv});color:${lv>.5?'#fff':'#1d4d33'}">${a.length} กลุ่ม</span><span class="p">${ppl} คน${pend?` · <span style="color:var(--warn)">รอชำระ ${pend}</span>`:''}</span>`:''}</button>`)}
-  while(cells.length%7)cells.push('<div class="dc out"></div>');
+  /* ปฏิทินต่อเนื่อง (31 ธ.ค.): ช่องว่างต้น/ท้ายเดือนแสดงวันของเดือนก่อน/ถัดไป พร้อมจำนวนกลุ่ม · กดดูรายละเอียดได้ */
+  const cell=(dt,adj)=>{const ds=`${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`,d=dt.getDate(),a=byDay[ds]||[],ppl=a.reduce((x,b)=>x+b.people,0),pend=a.filter(b=>b.status==='pending').length;
+    const lv=a.length?0.18+0.62*a.length/maxG:0,mo=adj&&(d===1||!cells.length)?` <span class="mo">${dt.toLocaleDateString('th-TH',{month:'short'})}</span>`:'';
+    return `<button class="dc ${adj?'adj':''} ${ds===t?'today':''} ${ds===calSel?'sel':''}" data-act="calday" data-d="${ds}"><span class="dn">${d}${mo}</span>${a.length?`<span class="g" style="background:rgba(47,125,82,${lv});color:${lv>.5?'#fff':'#1d4d33'}">${a.length} กลุ่ม</span><span class="p">${ppl} คน${pend?` · <span style="color:var(--warn)">รอชำระ ${pend}</span>`:''}</span>`:''}</button>`};
+  const cells=[];for(let i=lead;i>0;i--)cells.push(cell(new Date(y,m-1,1-i),1));
+  for(let d=1;d<=days;d++)cells.push(cell(new Date(y,m-1,d),0));
+  for(let d=1;cells.length%7;d++)cells.push(cell(new Date(y,m,d),1));
   const mo=monthRange(calM+'-01'),mL=L.filter(b=>inR(b.date,mo));
   const r=calRange(),R2=L.filter(b=>inR(b.date,r)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),rd={};R2.forEach(b=>{(rd[b.date]=rd[b.date]||[]).push(b)});
   const sum=(a,f)=>a.reduce((x,b)=>x+f(b),0),pax=(a,k)=>sum(a,b=>+(b.pax||{})[k]||0);
