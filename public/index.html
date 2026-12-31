@@ -527,7 +527,7 @@ let AV=null,avKey='',AVOLD=null,lastTap=null; /* ที่ว่างจาก�
 /* คงตำแหน่งหน้าจอ: ปุ่มที่ผู้ใช้เพิ่งแตะต้องอยู่ที่เดิมหลังเนื้อหาด้านบนเปลี่ยน (Safari ไม่มี scroll anchoring) */
 function holdView(fn,anchor){const a=anchor||(lastTap&&lastTap.el.isConnected&&Date.now()-lastTap.at<8000?lastTap.el:null);if(!a)return fn();
   const t=a.getBoundingClientRect().top;fn();const d=a.getBoundingClientRect().top-t;if(Math.abs(d)>1)window.scrollBy(0,d)}
-const bf={date:addDays(today(),1),time:null,pax:{ta:2,tc:0,fa:0,fc:0},vehicles:1,motos:0,name:'',phone:'',email:'',line:'',note:''};
+const bf={date:addDays(today(),1),time:null,pax:{ta:2,tc:0,fa:0,fc:0},vehicles:0,motos:0,/* ตัดช่องรถเข้าอุทยานออกจากหน้าจอง (31 ธ.ค.) */name:'',phone:'',email:'',line:'',note:''};
 /* การจองที่ยังไม่เสร็จ (5 ธ.ค.): ข้อมูลผู้จอง + การจองที่รอโอน/แนบสลิป อยู่ครบ แม้กดย้อนกลับ/รีเฟรช/ปิดแล้วเปิดใหม่ — จนกว่าจะแนบสลิป (หรือการจองหมดเวลา) */
 const CUR_K='pg_cur',curGet=()=>{try{return JSON.parse(localStorage.getItem(CUR_K)||'null')}catch(e){return null}},curSet=v=>{try{v?localStorage.setItem(CUR_K,JSON.stringify(v)):localStorage.removeItem(CUR_K)}catch(e){}};
 const openPend=b=>!!b&&b.status==='pending'&&(!b.slip||!!b.part?.waiting); // ยังต้องโอน/แนบสลิป
@@ -600,9 +600,6 @@ function renderBook(){
    <p class="mut sm" style="margin-top:-6px">${bigG()?`ไกด์ 1 คนดูแลได้ไม่เกิน ${s.maxGroup} คน · ${+s.maxGroup+1}–${maxPpl()} คน ใช้ไกด์ 2 คน (ค่าไกด์เพิ่ม ${baht(xgFee())}) · รวมไม่เกิน ${maxPpl()} คนต่อกลุ่ม`:`จองได้กลุ่มละไม่เกิน <b>${s.maxGroup} คน</b> (ไกด์ 1 คน) · ถ้ามีมากกว่า ${s.maxGroup} คน กรุณาแยกจองเป็นกลุ่มใหม่`}</p>
    ${PAXB.map(([k,l])=>`<div class="row" style="justify-content:space-between;margin-bottom:8px;max-width:420px"><span>${l}${+s.entryRates[k]?` <span class="mut sm">(${baht(s.entryRates[k])}/คน)</span>`:''}</span><div class="stepper"><button type="button" data-act="ppl" data-k="${k}" data-d="-1">−</button><b id="ppl_${k}">${bf.pax[k]}</b><button type="button" data-act="ppl" data-k="${k}" data-d="1">+</button></div></div>`).join('')}
    <div id="gnote">${gnoteHTML()}</div>
-   <div class="row" style="justify-content:space-between;margin:14px 0 8px;max-width:420px"><span>🚗 รถยนต์เข้าอุทยาน${+(s.vehicleFee??30)?` <span class="mut sm">(${baht(s.vehicleFee??30)}/คัน)</span>`:''}</span><div class="stepper"><button type="button" data-act="veh" data-d="-1">−</button><b id="veh_n">${bf.vehicles}</b><button type="button" data-act="veh" data-d="1">+</button></div></div>
-   <div class="row" style="justify-content:space-between;margin:0 0 8px;max-width:420px"><span>🏍️ รถจักรยานยนต์เข้าอุทยาน${+(s.motoFee??20)?` <span class="mut sm">(${baht(s.motoFee??20)}/คัน)</span>`:''}</span><div class="stepper"><button type="button" data-act="moto" data-d="-1">−</button><b id="moto_n">${bf.motos||0}</b><button type="button" data-act="moto" data-d="1">+</button></div></div>
-   <p class="mut sm" style="margin:0;max-width:420px">ใส่ 0 ถ้าไม่ได้นำรถเข้าอุทยาน · รถยนต์ + รถจักรยานยนต์ รวมกันไม่เกินจำนวนผู้เดินป่า</p>
    <h2 style="margin-top:22px">3. ข้อมูลผู้จอง</h2>
    <div class="grid2">
     <div class="field"><label>ชื่อ-นามสกุล *</label><input name="name" value="${esc(bf.name)}" data-bf="name" autocomplete="name"></div>
@@ -2131,7 +2128,7 @@ const ACT={
     if(guidesFor(tot)>g0)toast(`เกิน ${PUB.settings.maxGroup} คน — เพิ่มไกด์อีก 1 คน (รวม 2 คน) +${baht(xgFee())}`);
     // จำนวนรถรวมต้องไม่เกินจำนวนคน — ลดคนแล้วรถเกิน: ลดจักรยานยนต์ก่อน แล้วจึงรถยนต์
     let over=(bf.vehicles||0)+(bf.motos||0)-tot;if(over>0){const m=Math.min(over,bf.motos||0);bf.motos-=m;bf.vehicles=Math.max(0,(bf.vehicles||0)-(over-m));
-      document.getElementById('veh_n').textContent=bf.vehicles;document.getElementById('moto_n').textContent=bf.motos;toast('ปรับจำนวนรถให้ไม่เกินจำนวนผู้เดินป่า')}
+      const vn=document.getElementById('veh_n'),mn=document.getElementById('moto_n');if(vn)vn.textContent=bf.vehicles;if(mn)mn.textContent=bf.motos;toast('ปรับจำนวนรถให้ไม่เกินจำนวนผู้เดินป่า')}
     document.getElementById('price').innerHTML=priceHTML();document.getElementById('slots').innerHTML=slotsHTML()},
   _moto:el=>{const d=+el.dataset.d;if(d>0&&(bf.vehicles||0)+(bf.motos||0)+1>paxCount(bf.pax))return toast(`รถยนต์ + รถจักรยานยนต์ รวมกันได้ไม่เกินจำนวนผู้เดินป่า (${paxCount(bf.pax)} คน)`);bf.motos=Math.max(0,Math.min(10,(bf.motos||0)+d));document.getElementById('moto_n').textContent=bf.motos;document.getElementById('price').innerHTML=priceHTML()},
   _veh:el=>{const d=+el.dataset.d;if(d>0&&(bf.vehicles||0)+(bf.motos||0)+1>paxCount(bf.pax))return toast(`รถยนต์ + รถจักรยานยนต์ รวมกันได้ไม่เกินจำนวนผู้เดินป่า (${paxCount(bf.pax)} คน)`);bf.vehicles=Math.max(0,Math.min(10,(bf.vehicles||0)+d));document.getElementById('veh_n').textContent=bf.vehicles;document.getElementById('price').innerHTML=priceHTML()},

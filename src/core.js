@@ -759,7 +759,7 @@ export const publicActions = {
     if (av.promo && sl.free <= 0) fail(av.promo.left > 0 ? `วันโปรโมชั่นนี้เหลือที่ว่าง ${av.promo.left} คน — กรุณาลดจำนวนคนหรือเลือกวันอื่น` : 'วันโปรโมชั่นนี้เต็มแล้ว กรุณาเลือกวันอื่น');
     if (sl.free <= 0) fail(/^ไกด์ว่างไม่พอ/.test(sl.reason) ? `รอบนี้มีไกด์ว่างไม่พอสำหรับกลุ่ม ${people} คน (ต้องใช้ไกด์ ${gn} คน) กรุณาเลือกรอบอื่น` : 'รอบนี้เต็มแล้ว กรุณาเลือกรอบอื่น');
     if (db.bookings.filter(b => b.phone === phone && b.status === 'pending').length >= 3) fail('เบอร์นี้มีการจองที่รอชำระอยู่หลายรายการ กรุณาชำระหรือรอให้หมดเวลาก่อน');
-    const vehicles = Math.max(0, Math.min(10, Math.floor(+p.vehicles || 0))), vehicleFee = +(s.vehicleFee ?? 30), motos = Math.max(0, Math.min(10, Math.floor(+p.motos || 0))), motoFee = +(s.motoFee ?? 20), vehicleTotal = vehicles * vehicleFee + motos * motoFee; // ค่ารถรวม (รถยนต์ + จักรยานยนต์)
+    const vehicles = 0, vehicleFee = +(s.vehicleFee ?? 30), motos = 0 /* หน้าจองไม่รับจำนวนรถแล้ว (31 ธ.ค.) — หลังบ้านเพิ่มรถได้ที่ปุ่มเลื่อนวัน/แก้จำนวน */, motoFee = +(s.motoFee ?? 20), vehicleTotal = vehicles * vehicleFee + motos * motoFee; // ค่ารถรวม (รถยนต์ + จักรยานยนต์)
     if (vehicles + motos > people) fail(`จำนวนรถยนต์และรถจักรยานยนต์รวมกันต้องไม่เกินจำนวนผู้เดินป่า (${people} คน)`);
     const entryTotal = entryOf(pax, s.entryRates), created = nowISO();
     const shuttleFee = Math.max(0, +(s.shuttleFee ?? 40) || 0), shuttleTotal = people * shuttleFee; // ค่ารถรับส่ง ต่อคน (ทุกคนในการจอง)
