@@ -1446,6 +1446,34 @@ function parkCover(D,S,lump,info){const g=+DB.settings.split?.park||0;
   <div class="info"><div>ช่วงวันเดินป่า: <b>${D.length?vRange({from:D[0].date,to:D[D.length-1].date}):'-'}</b></div><div>จำนวน: <b>${S.n} กลุ่ม · คนไทย ${S.ta} · ต่างชาติ ${S.fa} คน · รถยนต์ ${S.cars} · จยย. ${S.motos} คัน</b></div>
   <div>ส่วนอุทยานจากค่าบริการ: <b>${bt(S.svc)}</b> (${S.n} กลุ่ม × ${bt(g)})</div><div>ค่าเข้าอุทยาน ${bt(S.entry)} · ค่ารถ ${bt(S.veh)}</div>${DB.settings.parkAcct?.accountNo?`<div style="grid-column:1/-1">บัญชีอุทยาน: <b>${parkAcctLine(DB.settings.parkAcct)}</b></div>`:''}<div style="grid-column:1/-1;font-size:15px">ยอดนำส่งรวม: <b>${bt(S.tot+lump)}</b></div></div>
   ${pkTable(D,S,lump,true)}<div class="sig" style="--c:2"><div>ผู้นำส่ง<br><br>(${esc(info.by||me()?.name||'')})</div><div>ผู้รับเงิน (เจ้าหน้าที่อุทยาน)<br><br>(.............................................)</div></div>`)}
+/* ที่มาของยอดค้างนำส่งอุทยาน (31 ธ.ค.): ยอดยกมาที่กรอก + งานที่จบหลังเปิดสมุด − นำส่งแล้ว = ค้างนำส่ง · แยกตามเดือนเทียบกับบัญชีรายรับ */
+function pkRecon(A){
+  const PR=(A.pr||[]).filter(r=>!r.rev),L=r2c(PR.reduce((s,r)=>s+(+r.open||0),0)),O=r2c((+A.openPark||0)+L);
+  const P=DB.bookings.filter(b=>b.status==='paid'),done=b=>isDone(b)&&!!b.lk?.done,fund=b=>b.phold==='fund';
+  const full=b=>r2c((+b.split?.park||0)+(+b.entryTotal||0)+(+b.vehicleTotal||0)),fp=b=>fund(b)?r2c(full(b)-parkDueC(b)):0;
+  const pre=P.filter(b=>b.ppay?.opening),post=P.filter(b=>!b.ppay?.opening&&done(b)),S=(L,f)=>r2c(L.reduce((s,b)=>s+f(b),0));
+  const amt=b=>b.ppay?.no?+b.ppay.amt||0:parkDueC(b),X=S(pre,parkDueC),Y=S(post,amt),rem=post.filter(b=>b.ppay?.no),Rg=S(rem,amt),R=r2c(L+Rg);
+  const now=r2c(O+Y-R),wal=r2c(+(A.bal||{}).park||0),W=S(post.filter(b=>!b.ppay&&parkWaitC(b)),holdAmtC),fB=P.filter(b=>(b.ppay?.opening||done(b))&&fp(b)>0),F=S(fB,fp);
+  const d=r2c(O-X),dTxt=Math.abs(d)<.01?' — ตรงกับที่กรอก':` — ยอดที่กรอก<b>${d<0?'น้อยกว่า':'มากกว่า'}</b>ที่ระบบคิด ${bt(Math.abs(d))}${d<0?' (ถ้าเคยนำส่งบางส่วนก่อนเปิดสมุด ยอดที่กรอกจะน้อยกว่าได้)':''}`;
+  const M={};P.forEach(b=>{const T=full(b);if(!T)return;const r=M[b.date.slice(0,7)]||(M[b.date.slice(0,7)]={t:0,nd:0,op:0,pd:0,fd:0,ow:0}),f=fp(b);r.t+=T;
+    if(b.ppay?.opening){r.op+=T-f;r.fd+=f}else if(!done(b))r.nd+=T;else{r.fd+=f;if(b.ppay?.no)r.pd+=T-f;else r.ow+=T-f}});
+  const ms=Object.keys(M).sort().slice(-12),K=['t','nd','op','pd','fd','ow'],tot=Object.fromEntries(K.map(k=>[k,ms.reduce((s,m)=>s+M[m][k],0)]));
+  const cel=(v,k)=>`<td class="num">${k==='t'||k==='ow'?`<b>${bt(v)}</b>`:Math.abs(v)<.01?'<span class="mut">–</span>':bt(v)}</td>`;
+  const ln=(l,v,sub,b)=>`<tr${b?' style="border-top:2px solid var(--line)"':''}><td>${b?`<b>${l}</b>`:l}${sub?`<div class="sm mut">${sub}</div>`:''}</td><td class="num">${b?`<b style="font-size:17px">${bt(v)}</b>`:bt(v)}</td></tr>`;
+  return `<div class="card"><h3>🧮 ที่มาของยอดค้างนำส่ง</h3>
+   <p class="sm mut" style="margin-top:-4px">ยอดค้างนำส่งไม่แยกเดือน — คือเงินอุทยานทุกก้อนที่ยังไม่ได้ส่ง จึงไม่เท่ากับการ์ด "ส่วนของอุทยาน" ในบัญชีรายรับ (การ์ดนั้นนับเฉพาะ ${bt(DB.settings.split?.park)}/กลุ่ม ในช่วงที่เลือก ไม่รวมค่าเข้าและค่ารถ)</p>
+   <div class="tbl-wrap"><table>
+    ${ln(`ยอดยกมาที่กรอกตอนเปิดสมุดบัญชี (${fmtDate(A.start)})`,O,`งานที่จบก่อนเปิดสมุด ${pre.length} กลุ่ม ระบบคิดได้ ${bt(X)}${dTxt}`)}
+    ${ln(`+ งานที่จบหลังเปิดสมุด ${post.length} กลุ่ม`,Y,`ส่วนอุทยาน ${bt(S(post,b=>+b.split?.park||0))} · ค่าเข้า ${bt(S(post,b=>fund(b)?0:+b.entryTotal||0))} · ค่ารถ ${bt(S(post,b=>fund(b)?0:+b.vehicleTotal||0))}`)}
+    ${ln(`− นำส่งแล้ว ${PR.length} ครั้ง`,-R,PR.length?`จากยอดยกมา ${bt(L)} · งาน ${rem.length} กลุ่ม ${bt(Rg)}`:'ยังไม่เคยบันทึกนำส่ง')}
+    ${ln('= ค้างนำส่งตอนนี้',now,`${Math.abs(now-wal)<.01?'ตรงกับกระเป๋า "ค้างนำส่งอุทยาน" ในภาพรวมการเงิน':`⚠️ ไม่ตรงกับกระเป๋า "ค้างนำส่งอุทยาน" (${bt(wal)})`}${W?` · รวมรายการรอถามอุทยาน ${bt(W)}`:''}`,1)}
+   </table></div>
+   ${F?`<p class="sm">ไม่นับในยอดนำส่ง: ค่าเข้า + ค่ารถของ ${fB.length} กลุ่มที่อุทยานไม่เก็บ → ย้ายเข้ากองทุน ${bt(F)}</p>`:''}
+   <h4 style="margin:16px 0 6px">แยกตามเดือนที่เดินป่า — เทียบกับบัญชีรายรับ</h4>
+   <div class="tbl-wrap"><table><tr><th>เดือน</th><th class="num">ตามบัญชีรายรับ</th><th class="num">ยังไม่เดิน</th><th class="num">อยู่ในยอดยกมา</th><th class="num">นำส่งแล้ว</th><th class="num">เข้ากองทุน</th><th class="num">ค้างนำส่ง</th></tr>
+    ${ms.map(m=>`<tr><td>${thMonth(m)}</td>${K.map(k=>cel(M[m][k],k)).join('')}</tr>`).join('')||'<tr><td colspan="7" class="empty">ยังไม่มี</td></tr>'}
+    ${ms.length>1?`<tr style="border-top:2px solid var(--line)"><td><b>รวม</b></td>${K.map(k=>cel(tot[k],k)).join('')}</tr>`:''}</table></div>
+   <p class="sm mut">ตามบัญชีรายรับ = ส่วนของอุทยาน + ค่าเข้าพื้นที่อุทยาน + ค่ารถ ของการจองที่ชำระแล้ว (ตรงกับการ์ดในหน้าบัญชีรายรับ) · อยู่ในยอดยกมา = งานที่จบก่อนเปิดสมุด ระบบไม่นับทีละกลุ่ม ใช้ยอดที่กรอกตอนเปิดแทน · ค้างนำส่งตอนนี้ = ช่องค้างนำส่ง ${bt(tot.ow)} + ยอดยกมาที่ยังไม่ส่ง ${bt(A.openPark||0)}</p></div>`}
 function pPark(){const A=DB.acct||{};if(!A.on)return notOn('นำส่งอุทยาน');
   const {D,S,lump,tot}=pkSel(),po=DB.bookings.filter(parkOpenC).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time)),wait=po.filter(parkWaitC),dec=po.filter(b=>b.phold&&holdAmtC(b)>0),PR=A.pr||[];
   const hrow=b=>`<tr><td>${fmtDateS(b.date)} ${b.time}<div class="sm mut">${esc(b.code)}</div></td><td>${trB(b)}</td><td class="num">${b.people} คน${vehText(b)?`<div class="sm mut">${vehText(b)}</div>`:''}</td><td class="num"><b>${bt(holdAmtC(b))}</b><div class="sm mut">ค่าเข้า ${bt(b.entryTotal)} · ค่ารถ ${bt(b.vehicleTotal||0)}</div></td>
@@ -1459,6 +1487,7 @@ function pPark(){const A=DB.acct||{};if(!A.on)return notOn('นำส่งอ�
    <div class="tbl-wrap">${pkTable(D,S,lump)}</div>
    <p class="sm mut">นับเฉพาะงานที่จบแล้วหลังเปิดใช้สมุดบัญชี · ส่วนอุทยานจากค่าบริการ ${bt(DB.settings.split?.park)} ต่อกลุ่ม + ค่าเข้าอุทยาน + ค่ารถ</p>
    ${can('acctPost')?`<div class="mact" style="justify-content:flex-start"><button class="btn" data-act="pkpay"${tot>0?'':' disabled'}>บันทึกนำส่งอุทยาน ${tot>0?bt(tot):''}</button></div>`:''}</div>
+  ${pkRecon(A)}
   <div class="card"><h3>❓ รอถามอุทยาน — ลูกค้าไม่มา / ยกเลิกหลังชำระ ${wait.length?`<span class="badge b-warn">${wait.length}</span>`:''}</h3>
    <p class="sm mut" style="margin-top:-4px">ค่าเข้าและค่ารถของคนที่ไม่ได้เข้าอุทยานพักไว้ก่อน (ส่วนอุทยานจากค่าบริการยังนำส่งตามปกติ) ถามอุทยานแล้วเลือกว่าต้องนำส่งหรือไม่</p>
    <div class="tbl-wrap"><table><tr><th>วันที่/รหัส</th><th>สถานะ</th><th class="num">คน/รถ</th><th class="num">ค่าเข้า + ค่ารถ</th><th></th></tr>${[...wait,...dec].map(hrow).join('')||'<tr><td colspan="5" class="empty">ไม่มีรายการ</td></tr>'}</table></div></div>
