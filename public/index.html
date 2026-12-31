@@ -1346,8 +1346,8 @@ function pPayouts(){
 /* ========== บัญชี: สมุดรายวัน — ภาพรวมการเงิน · สมุดรายวัน · นำส่งอุทยาน · รายจ่าย/รายรับอื่น ========== */
 const WALS=[['bank','🏦','เงินในบัญชีธนาคาร','ธนาคาร','เงินที่ควรอยู่ในบัญชีรับชำระตอนนี้'],['dep','⏳','เงินรับล่วงหน้า','รับล่วงหน้า','ลูกค้าจ่ายแล้ว ยังไม่ถึงวันเดิน'],['gd','🧭','ค้างจ่ายไกด์','ค้างจ่ายไกด์','ค่าไกด์ของงานที่จบแล้ว'],['vil','🏘️','ค้างโอนหมู่บ้าน','ค้างโอนหมู่บ้าน','ส่วนกลางหมู่บ้านที่ยังไม่โอน'],['park','🌲','ค้างนำส่งอุทยาน','ค้างนำส่งอุทยาน','ส่วนอุทยาน + ค่าเข้า + ค่ารถ ที่ยังไม่ส่ง'],['shut','🚐','ค้างจ่ายค่ารถรับส่ง','ค้างจ่ายรถรับส่ง','ค่ารถรับส่งของงานที่จบแล้ว ที่ยังไม่จ่าย'],['tax','🧾','สำรองภาษี','สำรองภาษี','กันไว้จ่ายภาษี (จากงานที่จบแล้ว) · จ่ายภาษีแล้วบันทึกรายจ่ายจากกระเป๋านี้'],['ref','↩️','ค้างคืนลูกค้า','ค้างคืนลูกค้า','อนุมัติคืนแล้ว ยังไม่ได้โอนคืน'],['fund','💼','กองทุนดำเนินงาน','กองทุน','เงินของกลุ่ม ไว้จ่ายค่าใช้จ่ายส่วนกลาง']];
 const WSH=Object.fromEntries(WALS.map(w=>[w[0],w[3]]));
-const LTYPE={open:'ยอดยกมา',pay:'รับชำระ',done:'จบงาน/แบ่งเงิน',gpay:'จ่ายไกด์',vpay:'โอนหมู่บ้าน',spay:'จ่ายค่ารถรับส่ง',ppay:'นำส่งอุทยาน',hold:'ค่าอุทยาน → กองทุน',adj:'ปรับยอดการจอง → กองทุน',exp:'รายจ่ายอื่น',inc:'รายรับอื่น',rfa:'อนุมัติคืนเงิน',rfp:'โอนคืนเงิน',rfm:'ย้ายยอดไปการจองใหม่',rev:'กลับรายการ'};
-const LCLS={open:'b-blue',pay:'b-ok',done:'b-gray',gpay:'b-warn',vpay:'b-warn',spay:'b-warn',ppay:'b-warn',hold:'b-gray',adj:'b-gray',exp:'b-red',inc:'b-ok',rfa:'b-gray',rfp:'b-red',rfm:'b-gray',rev:'b-gray'};
+const LTYPE={open:'ยอดยกมา',pay:'รับชำระ',done:'จบงาน/แบ่งเงิน',gpay:'จ่ายไกด์',vpay:'โอนหมู่บ้าน',spay:'จ่ายค่ารถรับส่ง',ppay:'นำส่งอุทยาน',padj:'ปรับยอดยกมาอุทยาน',hold:'ค่าอุทยาน → กองทุน',adj:'ปรับยอดการจอง → กองทุน',exp:'รายจ่ายอื่น',inc:'รายรับอื่น',rfa:'อนุมัติคืนเงิน',rfp:'โอนคืนเงิน',rfm:'ย้ายยอดไปการจองใหม่',rev:'กลับรายการ'};
+const LCLS={open:'b-blue',pay:'b-ok',done:'b-gray',gpay:'b-warn',vpay:'b-warn',spay:'b-warn',ppay:'b-warn',padj:'b-gray',hold:'b-gray',adj:'b-gray',exp:'b-red',inc:'b-ok',rfa:'b-gray',rfp:'b-red',rfm:'b-gray',rev:'b-gray'};
 const r2c=x=>Math.round((+x||0)*100)/100;
 const bt=n=>{n=r2c(n);return (n<0?'−':'')+'฿'+Math.abs(n).toLocaleString('th-TH',{minimumFractionDigits:Number.isInteger(n)?0:2,maximumFractionDigits:2})};
 const acS=()=>({start:'2026-12-01',bankLabel:'',cats:['ค่าธรรมเนียมธนาคาร','ค่าตรวจสลิป EasySlip','ค่าเว็บไซต์/ระบบ','อุปกรณ์/ปฐมพยาบาล','อบรมไกด์','อื่นๆ'],icats:['เงินบริจาค','ดอกเบี้ยธนาคาร','อื่นๆ'],signers:['ผู้จัดทำ','ผู้ตรวจสอบ','ประธาน'].map(role=>({role,name:'',pos:''})),...(DB.settings.acct||{})});
@@ -1373,7 +1373,7 @@ function finCheck(A){const B=A.bal||{},done=DB.bookings.filter(b=>b.status==='pa
     vil:DB.bookings.reduce((s,b)=>s+(b.vpay?.paid?0:vilDueC(b)),0),shut:DB.bookings.reduce((s,b)=>s+(b.spay?.paid?0:shDueC(b)),0),ref:DB.bookings.reduce((s,b)=>s+(b.refund?.st==='pending'?rfLeftC(b.refund):0),0),
     park:DB.bookings.filter(parkOpenC).reduce((s,b)=>s+parkDueC(b),0)+(+A.openPark||0)};
   return Object.entries(exp).filter(([k,v])=>Math.abs(r2c(v)-r2c(B[k]))>=.01).map(([k,v])=>({k,sys:B[k]||0,exp:r2c(v)}))}
-const lrow=e=>{const rv=e.revBy,canRev=can('acctRev')&&!e.auto&&!rv&&['exp','inc','ppay'].includes(e.type);
+const lrow=e=>{const rv=e.revBy,canRev=can('acctRev')&&!e.auto&&!rv&&['exp','inc','ppay','padj'].includes(e.type);
   return `<tr class="${rv?'lrv':''}"><td class="sm" style="white-space:nowrap"><b>${esc(e.no)}</b><div>${fmtDateS(e.date)}</div><div class="mut">${esc(e.by)}<br>${fmtDT(e.at)}</div></td>
   <td><span class="badge ${LCLS[e.type]||'b-gray'}">${LTYPE[e.type]||esc(e.type)}</span>${e.auto?' <span class="sm mut">อัตโนมัติ</span>':''}<div class="ldesc">${esc(e.desc)}</div>${e.ref?`<div class="sm mut">อ้างอิง ${esc(e.ref)}</div>`:''}${e.note?`<div class="sm mut">${esc(e.note)}</div>`:''}${rv?`<div class="sm" style="color:var(--red)">กลับรายการแล้ว → ${esc(rv)}${e.revReason?' · '+esc(e.revReason):''}</div>`:''}</td>
   <td><div class="lchs">${lchips(e.lines)}</div></td>
@@ -1446,7 +1446,7 @@ const pkTable=(D,S,lump,print,pre)=>{const c=print?'n':'num',F=pkAdd(S,pre?.S),P
     :`<tr><td colspan="9">ยอดยกมา (ค่าอุทยานที่เก็บไว้ก่อนเปิดใช้สมุดบัญชี)</td><td class="${c}"><b>${bt(lump)}</b></td></tr>`):''}
   ${D.length||lump?'':`<tr><td colspan="10" class="empty">ไม่มียอดค้างนำส่งในช่วงนี้</td></tr>`}</tbody>
   <tfoot><tr><td>รวม</td><td class="${c}">${F.n}</td><td class="${c}">${F.ta}</td><td class="${c}">${F.fa}</td><td class="${c}">${F.cars}</td><td class="${c}">${F.motos}</td><td class="${c}">${bt(F.svc)}</td><td class="${c}">${bt(F.entry)}</td><td class="${c}">${bt(F.veh)}</td><td class="${c}">${bt(S.tot+lump)}</td></tr></tfoot></table>
-  ${Math.abs(df)>=.01?`<p class="sm" style="color:var(--warn);margin:6px 0 0">⚠️ ยอดยกมาที่กรอกตอนเปิดสมุด ${bt(lump)} ${df>0?'น้อยกว่า':'มากกว่า'}ที่ระบบคิดจากงาน ${P.n} กลุ่ม (${bt(P.tot)}) อยู่ ${bt(Math.abs(df))}${df>0&&Math.abs(df-ev)<.01?` — เท่ากับค่าเข้า ${bt(P.entry)} + ค่ารถ ${bt(P.veh)} พอดี (ตอนเปิดสมุดกรอกเฉพาะส่วนอุทยาน ${bt(P.svc)})`:''} · ยอดนำส่งรวมใช้ตามที่กรอก</p>`:''}`};
+  ${Math.abs(df)>=.01?`<p class="sm" style="color:var(--warn);margin:6px 0 0">⚠️ ยอดยกมาที่กรอกตอนเปิดสมุด ${bt(lump)} ${df>0?'น้อยกว่า':'มากกว่า'}ที่ระบบคิดจากงาน ${P.n} กลุ่ม (${bt(P.tot)}) อยู่ ${bt(Math.abs(df))}${df>0&&Math.abs(df-ev)<.01?` — เท่ากับค่าเข้า ${bt(P.entry)} + ค่ารถ ${bt(P.veh)} พอดี (ตอนเปิดสมุดกรอกเฉพาะส่วนอุทยาน ${bt(P.svc)})`:''} · ยอดนำส่งรวมใช้ตามที่กรอก</p>${!print&&can('acctSetup')?`<div class="row" style="margin-top:8px"><button class="btn sm" data-act="pkadj" data-amt="${df}">ปรับยอดยกมาเป็น ${bt(P.tot)}</button></div>`:''}`:''}`};
 function parkCover(D,S,lump,info,pre){const g=+DB.settings.split?.park||0,T=pkAdd(S,pre?.S),dd=[...(pre?.D||[]),...D];
   printDoc('ใบปะหน้านำส่งเงินอุทยาน ผาแง่ม',`<h1>ใบปะหน้าการนำส่งเงินให้อุทยานแห่งชาติ — ผาแง่ม Trail</h1><div class="sub">${info.no?`เลขที่รายการ ${esc(info.no)} · `:''}${info.date?`วันที่นำส่ง ${fmtDate(info.date)}`:'ร่าง (ยังไม่ได้บันทึกนำส่ง)'}${info.ref?` · ใบเสร็จอุทยานเลขที่ ${esc(info.ref)}`:''}</div>
   <div class="info"><div>ช่วงวันเดินป่า: <b>${dd.length?vRange({from:dd[0].date,to:dd[dd.length-1].date}):'-'}</b></div><div>จำนวน: <b>${T.n} กลุ่ม · คนไทย ${T.ta} · ต่างชาติ ${T.fa} คน · รถยนต์ ${T.cars} · จยย. ${T.motos} คัน</b></div>
@@ -1460,7 +1460,7 @@ function pkRecon(A){
   const pre=P.filter(b=>b.ppay?.opening),post=P.filter(b=>!b.ppay?.opening&&done(b)),S=(L,f)=>r2c(L.reduce((s,b)=>s+f(b),0));
   const amt=b=>b.ppay?.no?+b.ppay.amt||0:parkDueC(b),X=S(pre,parkDueC),Y=S(post,amt),rem=post.filter(b=>b.ppay?.no),Rg=S(rem,amt),R=r2c(L+Rg);
   const now=r2c(O+Y-R),wal=r2c(+(A.bal||{}).park||0),W=S(post.filter(b=>!b.ppay&&parkWaitC(b)),holdAmtC),fB=P.filter(b=>(b.ppay?.opening||done(b))&&fp(b)>0),F=S(fB,fp);
-  const d=r2c(O-X),dTxt=Math.abs(d)<.01?' — ตรงกับที่กรอก':` — ยอดที่กรอก<b>${d<0?'น้อยกว่า':'มากกว่า'}</b>ที่ระบบคิด ${bt(Math.abs(d))}${d<0?' (ถ้าเคยนำส่งบางส่วนก่อนเปิดสมุด ยอดที่กรอกจะน้อยกว่าได้)':''}`;
+  const d=r2c(O-X),dTxt=Math.abs(d)<.01?' — ตรงกัน':` — ยอดยกมา<b>${d<0?'น้อยกว่า':'มากกว่า'}</b>ที่ระบบคิด ${bt(Math.abs(d))}${d<0?' (ถ้าเคยนำส่งบางส่วนก่อนเปิดสมุด ยอดยกมาจะน้อยกว่าได้)':''}`;
   const M={};P.forEach(b=>{const T=full(b);if(!T)return;const r=M[b.date.slice(0,7)]||(M[b.date.slice(0,7)]={t:0,nd:0,op:0,pd:0,fd:0,ow:0}),f=fp(b);r.t+=T;
     if(b.ppay?.opening){r.op+=T-f;r.fd+=f}else if(!done(b))r.nd+=T;else{r.fd+=f;if(b.ppay?.no)r.pd+=T-f;else r.ow+=T-f}});
   const ms=Object.keys(M).sort().slice(-12),K=['t','nd','op','pd','fd','ow'],tot=Object.fromEntries(K.map(k=>[k,ms.reduce((s,m)=>s+M[m][k],0)]));
@@ -1469,7 +1469,7 @@ function pkRecon(A){
   return `<div class="card"><h3>🧮 ที่มาของยอดค้างนำส่ง</h3>
    <p class="sm mut" style="margin-top:-4px">ยอดค้างนำส่งไม่แยกเดือน — คือเงินอุทยานทุกก้อนที่ยังไม่ได้ส่ง จึงไม่เท่ากับการ์ด "ส่วนของอุทยาน" ในบัญชีรายรับ (การ์ดนั้นนับเฉพาะ ${bt(DB.settings.split?.park)}/กลุ่ม ในช่วงที่เลือก ไม่รวมค่าเข้าและค่ารถ)</p>
    <div class="tbl-wrap"><table>
-    ${ln(`ยอดยกมาที่กรอกตอนเปิดสมุดบัญชี (${fmtDate(A.start)})`,O,`งานที่จบก่อนเปิดสมุด ${pre.length} กลุ่ม ระบบคิดได้ ${bt(X)}${dTxt}`)}
+    ${ln(`ยอดยกมาค่าอุทยาน (เปิดสมุดบัญชี ${fmtDate(A.start)})`,O,`งานที่จบก่อนเปิดสมุด ${pre.length} กลุ่ม ระบบคิดได้ ${bt(X)}${dTxt}`)}
     ${ln(`+ งานที่จบหลังเปิดสมุด ${post.length} กลุ่ม`,Y,`ส่วนอุทยาน ${bt(S(post,b=>+b.split?.park||0))} · ค่าเข้า ${bt(S(post,b=>fund(b)?0:+b.entryTotal||0))} · ค่ารถ ${bt(S(post,b=>fund(b)?0:+b.vehicleTotal||0))}`)}
     ${ln(`− นำส่งแล้ว ${PR.length} ครั้ง`,-R,PR.length?`จากยอดยกมา ${bt(L)} · งาน ${rem.length} กลุ่ม ${bt(Rg)}`:'ยังไม่เคยบันทึกนำส่ง')}
     ${ln('= ค้างนำส่งตอนนี้',now,`${Math.abs(now-wal)<.01?'ตรงกับกระเป๋า "ค้างนำส่งอุทยาน" ในภาพรวมการเงิน':`⚠️ ไม่ตรงกับกระเป๋า "ค้างนำส่งอุทยาน" (${bt(wal)})`}${W?` · รวมรายการรอถามอุทยาน ${bt(W)}`:''}`,1)}
@@ -1579,6 +1579,10 @@ const ACCT_ACT={
     <div class="mact"><button type="button" class="btn ghost" data-act="mcancel">ยกเลิก</button><button class="btn red" type="submit">กลับรายการ</button></div></form>`)},
   pkclr:()=>{pk.from='';pk.to='';render()},
   pkopen:el=>{pk.open=el.checked;render()},
+  pkadj:async el=>{const pre=pkPre();if(!pre)return;const P=pre.S,d=r2c(P.tot-pre.typed);if(Math.abs(d)<.01)return toast('ยอดยกมาตรงกับที่ระบบคิดแล้ว');
+    if(!await confirmBox(`ปรับยอดยกมาค่าอุทยานเป็น ${bt(P.tot)}?`,`งานที่จบก่อนเปิดสมุด ${P.n} กลุ่ม: ส่วนอุทยาน ${bt(P.svc)} + ค่าเข้า ${bt(P.entry)} + ค่ารถ ${bt(P.veh)} = <b>${bt(P.tot)}</b><br>ยอดที่กรอกตอนเปิดสมุด ${bt(pre.typed)} → ${d>0?'เพิ่ม':'ลด'} <b>${bt(Math.abs(d))}</b>
+      <ul class="sm" style="margin:8px 0 0;padding-left:18px"><li>🌲 ค้างนำส่งอุทยาน ${d>0?'+':'−'}${bt(Math.abs(d))}</li><li>💼 กองทุนดำเนินงาน ${d>0?'−':'+'}${bt(Math.abs(d))}</li><li>🏦 เงินในธนาคารไม่เปลี่ยน</li></ul><span class="sm mut">บันทึกเป็นรายการในสมุดรายวัน — ถ้าผิดกลับรายการได้</span>`,'ยืนยันปรับยอด'))return;
+    call('parkOpenAdj',{amt:d})},
   pkcover:()=>{const {D,S,lump,pre}=pkSel();parkCover(D,S,lump,{},pre)},
   pkcov:el=>{const r=(DB.acct?.pr||[]).find(x=>x.no===el.dataset.no);if(!r)return;const L=DB.bookings.filter(b=>b.ppay?.no===r.no),D=parkDays(L);parkCover(D,pkSum(D),+r.open||0,r)},
   pkpay:()=>{const {S,lump,tot}=pkSel();if(!(tot>0))return toast('ไม่มียอดค้างนำส่งในช่วงนี้');

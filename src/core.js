@@ -1703,6 +1703,19 @@ ${SITE_URL}/#admin-today`;
     log(db, 'acct', `บันทึก${exp ? 'รายจ่าย' : 'รายรับ'} ${row.no} ${baht(amt)} · ${row.desc}`);
     return { msg: `บันทึก${exp ? 'รายจ่าย' : 'รายรับ'}แล้ว (${row.no})`, no: row.no };
   },
+  parkOpenAdj(db, p) { // ปรับยอดยกมาค่าอุทยาน = ที่ระบบคิดจากงานที่จบก่อนเปิดสมุด (31 ธ.ค.) — ย้ายส่วนต่างระหว่างกองทุนดำเนินงานกับค้างนำส่งอุทยาน · เงินในธนาคารไม่เปลี่ยน
+    need(db.$actor, 'acctSetup'); acctOn(db); const A = db.acct;
+    if ((A.pr || []).some(r => !r.rev && +r.open > 0)) fail('นำส่งยอดยกมาไปแล้ว — ปรับยอดยกมาไม่ได้');
+    const L = db.bookings.filter(b => b.status === 'paid' && b.ppay?.opening), S = f => r2(L.reduce((s, b) => s + f(b), 0)), fd = b => b.phold === 'fund';
+    const X = S(parkDue), O = r2(A.openPark || 0), d = r2(X - O), svc = S(b => +b.split?.park || 0), entry = S(b => fd(b) ? 0 : +b.entryTotal || 0), veh = S(b => fd(b) ? 0 : +b.vehicleTotal || 0);
+    if (!L.length || Math.abs(d) < .01) fail('ยอดยกมาตรงกับที่ระบบคิดแล้ว');
+    if (p.amt != null && r2(p.amt) !== d) fail(`ยอดเปลี่ยนไประหว่างทำรายการ (ล่าสุด ${baht(d)}) — กรุณาตรวจอีกครั้ง`);
+    const row = post(db, { type: 'padj', date: acctDate(db, today()), note: str(p.note, 300), desc: `ปรับยอดยกมาค่าอุทยาน ${baht(O)} → ${baht(X)} (งานที่จบก่อนเปิดสมุด ${L.length} กลุ่ม: ส่วนอุทยาน ${baht(svc)} + ค่าเข้า ${baht(entry)} + ค่ารถ ${baht(veh)})`,
+      lines: { park: d, fund: -d }, meta: { open: d, from: O, to: X, n: L.length, svc, entry, veh } });
+    A.openPark = X;
+    log(db, 'acct', `${row.no} ปรับยอดยกมาค่าอุทยาน ${baht(O)} → ${baht(X)} (${d > 0 ? 'ย้ายจากกองทุนดำเนินงาน' : 'คืนเข้ากองทุนดำเนินงาน'} ${baht(Math.abs(d))})`);
+    return { msg: `ปรับยอดยกมาค่าอุทยานเป็น ${baht(X)} แล้ว (${row.no})`, no: row.no };
+  },
   parkPay(db, p) { // นำส่งเงินให้อุทยานเป็นรอบ: เลือกช่วงวันเดินป่า (+ ยอดยกมา)
     need(db.$actor, 'acctPost'); acctOn(db); const A = db.acct;
     const from = /^\d{4}-\d{2}-\d{2}$/.test(p.from || '') ? p.from : '0000-01-01', to = /^\d{4}-\d{2}-\d{2}$/.test(p.to || '') ? p.to : '9999-12-31';
@@ -1743,12 +1756,14 @@ ${SITE_URL}/#admin-today`;
     if (e.type === 'open') fail('ยอดยกมากลับรายการไม่ได้ (ถ้าต้องเริ่มใหม่ ใช้ “ล้างสมุดบัญชี”)'); if (e.type === 'rev') fail('รายการกลับ กลับซ้ำไม่ได้');
     if (e.revBy) fail(`กลับรายการไปแล้ว (${e.revBy})`);
     const reason = str(p.reason, 200) || fail('กรุณาใส่เหตุผล');
+    if (e.type === 'padj' && r2((A.openPark || 0) - (+e.meta?.open || 0)) < 0) fail('นำส่งยอดยกมาไปแล้ว — กลับรายการปรับยอดยกมาไม่ได้');
     const row = post(db, { type: 'rev', revOf: e.no, of: e.type, cat: e.cat, ref: e.ref, note: reason, desc: `กลับรายการ ${e.no} (${e.desc}) — ${reason}`, lines: negL(e.lines), bids: e.bids || [] });
     (db.$ledgerUpd ||= []).push({ no: e.no, revBy: row.no, revReason: reason });
     if (e.type === 'ppay') {
       db.bookings.forEach(b => { if (b.ppay?.no === e.no) delete b.ppay });
       A.openPark = r2((A.openPark || 0) + (+e.meta?.open || 0)); const r = (A.pr || []).find(x => x.no === e.no); if (r) r.rev = row.no;
     }
+    if (e.type === 'padj') A.openPark = r2((A.openPark || 0) - (+e.meta?.open || 0));
     log(db, 'acct', `กลับรายการ ${e.no} → ${row.no} · ${reason}`); return { msg: `กลับรายการแล้ว (${row.no})` };
   },
   /* ----- คืนเงินลูกค้า: ผู้ดูแลกำหนดยอดคืนเองทุกครั้ง → รอโอนคืน → การเงินโอนแล้วแนบสลิป ----- */
