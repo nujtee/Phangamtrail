@@ -24,6 +24,10 @@ new_sqlite_classes = ["Engine"]
 binding = "IMAGES"
 bucket_name = "phangamtrail-images"
 
+# แปลภาษาอัตโนมัติ (หน้าเว็บลูกค้า EN / 中文) ด้วย Workers AI
+[ai]
+binding = "AI"
+
 [triggers]
 crons = ["*/5 * * * *"]
 

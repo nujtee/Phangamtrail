@@ -676,6 +676,25 @@ const DUP_MSG = 'สลิปนี้เคยถูกใช้กับกา
 const SLIP_REJ = { fake: 'ไม่พบรายการโอนนี้ที่ธนาคาร — กรุณาตรวจสอบและแนบสลิปที่ถูกต้อง (หากเพิ่งโอน ให้รอ 5 นาทีแล้วลองใหม่ หรือติดต่อเจ้าหน้าที่)', recv: 'บัญชีผู้รับเงินในสลิปไม่ใช่บัญชีของเรา — กรุณาตรวจสอบแล้วแนบสลิปที่ถูกต้อง', old: 'สลิปนี้โอนก่อนเวลาที่ทำการจอง — กรุณาแนบสลิปของการโอนครั้งนี้', vdup: DUP_MSG };
 const SLIP_CUST = ['slip_not_found', 'invalid_payload', 'slip_pending']; // ผลตรวจธนาคารที่แจ้งลูกค้าได้ (ที่เหลือเป็นปัญหาฝั่งระบบ เช่น คีย์/โควตา)
 const PUBLIC_CH = { bank: ['on', 'mode', 'bankName', 'accountName', 'accountNo'], promptpay: ['on', 'mode', 'id', 'name'], paypal: ['on', 'mode', 'email', 'me', 'passFee', 'feePct', 'feeFixed'], alipay: ['on', 'mode', 'accountId', 'name', 'image'], truemoney: ['on', 'mode', 'phone', 'name', 'image'] };
+/* ----- แปลภาษาอัตโนมัติ (1 ม.ค. 2570): ข้อความที่แอดมินเขียน (หน้าเว็บลูกค้า) → English / 简体中文 · แปลที่ engine ด้วย Workers AI ----- */
+export const MT_LANGS = ['en', 'zh'];
+export const hasThai = s => /[\u0E01-\u0E3A\u0E40-\u0E5B]/.test(String(s ?? '')); // อักษรไทย (ไม่นับ ฿)
+/* กุญแจแคชคำแปล: FNV-1a 32 บิต + ความยาว (หน้าเว็บใช้สูตรเดียวกัน) */
+export function mtKey(s) { s = String(s ?? '').trim(); let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 } return h.toString(36) + '.' + s.length.toString(36) }
+/* ข้อความภาษาไทยทั้งหมดที่ลูกค้าเห็นและมาจากหลังบ้าน (เนื้อหาเว็บ · กฎ · ฤดูกาล · โปรโมชัน · ชื่อธนาคาร) */
+export function mtSources(db) {
+  const S = db.site || {}, s = db.settings || {}, o = new Set(), add = v => { v = String(v ?? '').trim(); if (v && hasThai(v) && v.length <= 6000) o.add(v) };
+  const h = S.home || {}; [h.title, h.subtitle, h.intro, h.park?.name, h.park?.note].forEach(add);
+  [S.about?.title, S.about?.body].forEach(add);
+  (S.org || []).forEach(x => { add(x.name); add(x.pos) });
+  (S.stays || []).forEach(x => [x.name, x.desc, x.price].forEach(add));
+  (S.gallery?.cats || []).forEach(c => add(c.name)); (S.gallery?.imgs || []).forEach(g => add(g.caption));
+  add(s.rules);
+  (s.seasons || []).filter(x => x.active).forEach(x => add(x.name));
+  (s.promos || []).filter(x => x.active && x.to >= today()).forEach(x => { add(x.name); add(x.note) });
+  for (const [k, c] of Object.entries(s.channels || {})) if (c?.on) { add(c.bankName); if (k !== 'bank') add(c.name) }
+  return [...o];
+}
 export function publicState(db) {
   const s = db.settings, ch = {};
   for (const [k, f] of Object.entries(PUBLIC_CH)) { if (s.channels[k]?.on) { ch[k] = {}; f.forEach(x => ch[k][x] = s.channels[k][x]) } else ch[k] = { on: false } }

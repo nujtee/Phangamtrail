@@ -1,6 +1,6 @@
 // Durable Object: ทุกคำสั่งถูกประมวลผลทีละคำสั่ง (ไม่มีการจองชนกัน) และบันทึกลง SQLite ของ Durable Object
 import { DurableObject } from 'cloudflare:workers';
-import { seedState, publicState, adminState, publicActions, adminActions, expirePending, sendReminders, lateStartAlerts, reserveTick, ledgerSync, migrateTaxSplit, migrateUrgResched, migrateShuttleVil, ALLDONE_ROLES, urgentTick, urgentFor, urgentDue, urgentInit, UserError, uid, nowISO, ROLES, PERM, easyslipVerify, slipRecheckApply } from './core.js';
+import { seedState, publicState, adminState, publicActions, adminActions, expirePending, sendReminders, lateStartAlerts, reserveTick, ledgerSync, migrateTaxSplit, migrateUrgResched, migrateShuttleVil, ALLDONE_ROLES, urgentTick, urgentFor, urgentDue, urgentInit, UserError, uid, nowISO, ROLES, PERM, easyslipVerify, slipRecheckApply, MT_LANGS, hasThai, mtKey, mtSources } from './core.js';
 
 const COLLS = ['guides', 'users', 'bookings', 'unavail'];
 const COUNTERS = ['rotSeq', 'lastGuideId', 'seq', 'lastReminder'];
@@ -21,6 +21,20 @@ export async function verifyPw(pw, stored) {
 }
 const json = (o, status = 200, headers = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...headers } });
 const cookieOf = (req, name) => (req.headers.get('cookie') || '').split(/;\s*/).map(x => x.split('=')).find(([k]) => k === name)?.[1];
+
+/* ----- แปลภาษา (1 ม.ค. 2570) ----- */
+const MT_SYS = lang => `You translate the customer website of "Pha Ngaem Trail" (ผาแง่ม), a community-run guided hike to the Pha Ngaem cliff viewpoint near Doi Inthanon, Chiang Mai, Thailand. Translate each Thai string in the JSON array into natural, polite ${lang === 'zh' ? 'Simplified Chinese (简体中文)' : 'English'} for international tourists. Keep numbers, prices (฿), times, dates, phone numbers, URLs, e-mail addresses, emoji, line breaks and list markers exactly. Write ผาแง่ม as "Pha Ngaem". Write Thai personal names and village names in Latin letters (romanized). Do not add explanations. Reply with ONLY a JSON array of strings with the same number of items in the same order.`;
+const MT_MODELS = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/google/gemma-3-12b-it', '@cf/meta/llama-3.1-8b-instruct-fast'];
+const mtParse = (r, n) => {
+  let t = r?.response ?? r?.result?.response ?? r;
+  if (Array.isArray(t)) return t.length === n ? t.map(x => String(x ?? '').trim()) : null;
+  if (typeof t !== 'string') t = JSON.stringify(t ?? '');
+  t = t.replace(/^\s*```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+  const a = t.indexOf('['), b = t.lastIndexOf(']');
+  if (a >= 0 && b > a) { try { const j = JSON.parse(t.slice(a, b + 1)); if (Array.isArray(j) && j.length === n) return j.map(x => String(x ?? '').trim()) } catch (e) { /* ไม่ใช่ JSON */ } }
+  return n === 1 && t.trim() && !/^\s*[\[{]/.test(t) ? [t.trim()] : null;
+};
+const mtBatches = L => { const out = []; let cur = [], len = 0; for (const s of L) { if (cur.length && (len + s.length > 1500 || cur.length >= 12)) { out.push(cur); cur = []; len = 0 } cur.push(s); len += s.length } if (cur.length) out.push(cur); return out };
 
 /* เหตุผลที่ LINE ส่งไม่สำเร็จ (อ่านง่าย) */
 const lineErr = (st, m) => { m = String(m || ''); return st === 429 ? (/monthly limit/i.test(m) ? ' — โควตาข้อความ LINE OA เดือนนี้เต็ม' : ' — ส่งถี่เกินไป') : st === 401 ? ' — LINE_CHANNEL_TOKEN ไม่ถูกต้องหรือถูกยกเลิก' : st === 403 ? ' — ช่อง LINE ไม่มีสิทธิ์ส่งข้อความ' : m ? ' — ' + m.slice(0, 80) : '' };
@@ -45,6 +59,7 @@ export class Engine extends DurableObject {
   }
   stateFor(db, actor) {
     const st = { ...adminState(db, actor), lineReady: !!(this.env.LINE_CHANNEL_TOKEN && this.env.LINE_CHANNEL_SECRET), slipProvider: this.env.EASYSLIP_API_KEY ? 'EasySlip' : (this.env.SLIPOK_API_KEY && this.env.SLIPOK_BRANCH_ID) ? 'SlipOK' : '' };
+    if (PERM.content.includes(actor.role)) try { st.mt = this.mtInfo(db) } catch (e) { console.error('mtInfo', e) } // สถานะแปลภาษาอัตโนมัติ (หน้าจัดการเนื้อหา)
     if (actor.role === 'guide' && actor.guideId) { // กล่องแจ้งเตือนของไกด์: ดึงจากฐานข้อมูลโดยตรง (ย้อนหลังได้ไกลกว่า log ในหน่วยความจำ)
       try { st.notifications = this.sql.exec(`SELECT json FROM notif WHERE json_extract(json,'$.to') = ? ORDER BY n DESC LIMIT 100`, 'guide:' + actor.guideId).toArray().map(r => JSON.parse(r.json)).map(n => ({ id: n.id, at: n.at, title: n.title, body: n.body, message: n.message, kind: n.kind || '', from: n.fromName || '', url: n.url || '' })) } catch (e) { }
     }
@@ -203,6 +218,53 @@ export class Engine extends DurableObject {
     return r.status;
   }
 
+  /* ----- แปลภาษาอัตโนมัติ (1 ม.ค. 2570): ข้อความที่แอดมินเขียน → English / 简体中文 ด้วย Workers AI · แคชในตาราง meta แถว 'mt' (ไม่อยู่ในไฟล์สำรอง — แปลใหม่ได้เสมอ) ----- */
+  mtLoad() {
+    if (!this.mt) { const r = this.sql.exec("SELECT json FROM meta WHERE k='mt'").toArray()[0]; this.mt = r ? JSON.parse(r.json) : {} }
+    const M = this.mt; MT_LANGS.forEach(l => { M[l] ||= {} }); M.err ||= {}; MT_LANGS.forEach(l => { M.err[l] ||= {} }); M.stat ||= {}; return M;
+  }
+  mtSave() { this.sql.exec('INSERT OR REPLACE INTO meta(k,json) VALUES(?,?)', 'mt', JSON.stringify(this.mt)) }
+  mtFor(db) { const M = this.mtLoad(), keys = mtSources(db).map(mtKey), o = {}; for (const l of MT_LANGS) { o[l] = {}; for (const k of keys) if (M[l][k]) o[l][k] = M[l][k] } return o }
+  mtInfo(db) { const M = this.mtLoad(), src = mtSources(db); return { n: src.length, done: Object.fromEntries(MT_LANGS.map(l => [l, src.filter(s => M[l][mtKey(s)]).length])), stat: M.stat, busy: !!this.mtBusy, ai: !!(this.env.AI || this.env.MT_MOCK) } }
+  mtKick(db) { // มีข้อความที่ยังไม่ได้แปล → แปลเบื้องหลัง (ล้มเหลวล่าสุดไม่ถึง 10 นาที → รอรอบ cron)
+    try { const M = this.mtLoad(), st = M.stat; if (this.mtBusy || (st.ok === false && Date.now() - Date.parse(st.at || 0) < 600e3)) return;
+      if (mtSources(db).some(s => MT_LANGS.some(l => !M[l][mtKey(s)]))) this.ctx.waitUntil(this.mtFill()) } catch (e) { console.error('mtKick', e) }
+  }
+  async mtRun(list, lang, from = 0) {
+    if (this.env.MT_MOCK) return list.map(s => `[${lang}] ${s}`); // ทดสอบในเครื่อง
+    if (!this.env.AI) throw new Error('ยังไม่ได้เปิดใช้ Workers AI (binding "AI")');
+    const models = [...new Set([this.env.MT_MODEL, ...MT_MODELS].filter(Boolean))]; let lastErr = null;
+    for (let i = from; i < models.length; i++) {
+      try {
+        const r = await Promise.race([this.env.AI.run(models[i], { messages: [{ role: 'system', content: MT_SYS(lang) }, { role: 'user', content: JSON.stringify(list) }], max_tokens: 4096, temperature: 0.1 }), new Promise((_, no) => setTimeout(() => no(new Error('แปลนานเกิน 45 วินาที')), 45000))]);
+        const out = mtParse(r, list.length);
+        if (out && out.every(Boolean)) { this.mtModel = models[i]; return out }
+        if (list.length > 1) { const one = []; for (const s of list) one.push((await this.mtRun([s], lang, i))[0] || ''); return one } // ได้ไม่ครบ → แปลทีละข้อความ
+        lastErr = new Error('ได้คำแปลไม่ครบ (' + models[i] + ')');
+      } catch (e) { lastErr = e; console.error('mtRun', models[i], e?.message || e) }
+    }
+    try { // สำรองสุดท้าย: โมเดลแปลภาษาโดยเฉพาะ (ทีละข้อความ)
+      const out = []; for (const s of list) { const r = await this.env.AI.run('@cf/meta/m2m100-1.2b', { text: s, source_lang: 'th', target_lang: lang }); out.push(String(r?.translated_text || '').trim()) }
+      if (out.every(Boolean)) { this.mtModel = 'm2m100'; return out }
+    } catch (e) { lastErr = lastErr || e }
+    throw lastErr || new Error('แปลไม่สำเร็จ');
+  }
+  async mtFill(force) {
+    if (this.mtBusy) return this.mtBusy;
+    this.mtBusy = (async () => {
+      const M = this.mtLoad(), db = await this.load(), src = mtSources(db); let n = 0;
+      try {
+        for (const l of MT_LANGS) for (const batch of mtBatches(src.filter(s => force || !M[l][mtKey(s)]))) {
+          const out = await this.mtRun(batch, l); batch.forEach((s, i) => { if (out[i]) { M[l][mtKey(s)] = out[i]; n++ } }); this.mtSave();
+        }
+        const keep = new Set(src.map(mtKey)); for (const l of MT_LANGS) for (const k of Object.keys(M[l])) if (!keep.has(k)) delete M[l][k]; // ลบคำแปลของข้อความที่ไม่มีแล้ว
+        M.stat = { at: nowISO(), ok: true, n, model: this.mtModel || '', err: '' };
+      } catch (e) { M.stat = { at: nowISO(), ok: false, n, model: this.mtModel || '', err: String(e?.message || e).slice(0, 200) }; console.error('mtFill', e) }
+      this.mtSave(); return M.stat;
+    })().finally(() => { this.mtBusy = null });
+    return this.mtBusy;
+  }
+
   /* ----- เซสชัน ----- */
   async actorOf(req) {
     const t = cookieOf(req, 'pg_sess'); if (!t) return null;
@@ -216,7 +278,15 @@ export class Engine extends DurableObject {
     const url = new URL(req.url), path = url.pathname;
     try {
       if (path.startsWith('/api/public/') || path.startsWith('/api/admin/')) await this.expireDue(); // หมดเวลาชำระ → คืนรอบทันที ไม่ต้องรอ cron
-      if (path === '/api/public/state') { const db = await this.load(); return json(publicState(db)) }
+      if (path === '/api/public/state') { const db = await this.load(); this.mtKick(db); let mt = {}; try { mt = this.mtFor(db) } catch (e) { console.error('mtFor', e) } return json({ ...publicState(db), mt }) }
+      if (path === '/api/public/tr' && req.method === 'POST') { // แปลข้อความแจ้งเตือน/ข้อผิดพลาดจากระบบ สำหรับหน้าเว็บภาษาอังกฤษ/จีน (แคช · จำกัดความถี่)
+        const p = await req.json().catch(() => ({})), l = MT_LANGS.includes(p.lang) ? p.lang : null, t = String(p.t || '').trim().slice(0, 300);
+        if (!l || !hasThai(t)) return json({ ok: true, text: t });
+        const M = this.mtLoad(), k = mtKey(t); if (M.err[l][k]) return json({ ok: true, text: M.err[l][k] });
+        const now = Date.now(); this.trq = (this.trq || []).filter(x => now - x < 60e3); if (this.trq.length >= 30) return json({ ok: true, text: t }); this.trq.push(now);
+        try { const [x] = await this.mtRun([t], l); if (x) { M.err[l][k] = x; const ks = Object.keys(M.err[l]); if (ks.length > 800) ks.slice(0, ks.length - 800).forEach(z => delete M.err[l][z]); this.mtSave(); return json({ ok: true, text: x }) } } catch (e) { console.error('tr', e?.message || e) }
+        return json({ ok: true, text: t });
+      }
       if (path.startsWith('/api/public/')) {
         const name = path.slice(12), fn = publicActions[name]; if (!fn || req.method !== 'POST') return json({ error: 'not found' }, 404);
         const p = await req.json().catch(() => ({}));
@@ -334,17 +404,23 @@ export class Engine extends DurableObject {
           if (q) rows = rows.filter(r => [r.no, r.ref, r.desc, r.by, r.cat, r.party, r.note].some(x => String(x || '').toLowerCase().includes(q)));
           return json({ rows: rows.slice(0, +p.limit > 0 ? Math.min(+p.limit, 5000) : 2000), total: rows.length });
         }
+        if (path === '/api/admin/mtRefresh' && req.method === 'POST') { // หน้าจัดการเนื้อหา: แปลภาษาอังกฤษ/จีนใหม่ทั้งหมด (ทำเบื้องหลัง)
+          if (!PERM.content.includes(actor.role)) return json({ error: 'ไม่มีสิทธิ์ทำรายการนี้' }, 403);
+          if (!this.env.AI && !this.env.MT_MOCK) return json({ error: 'ยังไม่ได้เปิดใช้ Workers AI — เพิ่ม binding "AI" ใน Cloudflare' }, 400);
+          this.ctx.waitUntil(this.mtFill(true)); await new Promise(r => setTimeout(r, 50));
+          const db = await this.load(); return json({ ok: true, msg: 'เริ่มแปลใหม่แล้ว — ใช้เวลาประมาณ 1–2 นาที', state: this.stateFor(db, actor) });
+        }
         const name = path.slice(11), fn = adminActions[name]; if (!fn || req.method !== 'POST') return json({ error: 'not found' }, 404);
         const p = await req.json().catch(() => ({}));
         const out = await this.run(actor, db => fn(db, p, { hash: hashPw, verify: verifyPw, ledgerGet: no => this.ledgerGet(no) }));
-        const db = await this.load(); return json({ ...out, state: this.stateFor(db, actor) });
+        const db = await this.load(); this.mtKick(db); return json({ ...out, state: this.stateFor(db, actor) });
       }
       if (path === '/internal/can') { // worker ถามสิทธิ์ก่อนอัปโหลดรูป
         const actor = await this.actorOf(req); return json({ actor });
       }
       if (path === '/internal/tick') {
         const out = await this.run({ id: '-', name: 'ระบบ', role: 'system' }, db => ({ expired: expirePending(db), reminded: sendReminders(db), late: lateStartAlerts(db) }));
-        return json(out);
+        this.mtKick(await this.load()); return json(out);
       }
       if (path === '/internal/line') return this.lineEvents(await req.json());
       return json({ error: 'not found' }, 404);
